@@ -31,8 +31,7 @@ jobs:
       - run: bun run build --filter @sports/api
       - run: bun run test --filter @sports/api
         
-      # CERT_KEY must match the key of the certificate service. The fallback is
-      # public: set the CERT_KEY secret here and the same key there.
+      # CERT_KEY must match the secret of the certificate service.
       - name: Create wrangler.toml
         run: |
           cat > apps/api/wrangler.toml << EOF
@@ -45,7 +44,7 @@ jobs:
           JWT_SECRET = "${{ secrets.JWT_SECRET }}"
           IMGBB_API_KEY = "${{ secrets.IMGBB_API_KEY }}"
           CERT_API="https://cert-gen.pages.dev"
-          CERT_KEY = "${{ secrets.CERT_KEY || 'my-super-secret-key' }}"
+          CERT_KEY = "${{ secrets.CERT_KEY }}"
           VAPID_PUBLIC_KEY = "${{ secrets.VAPID_PUBLIC_KEY }}"
           VAPID_PRIVATE_KEY = "${{ secrets.VAPID_PRIVATE_KEY }}"
           VAPID_SUBJECT = "${{ secrets.VAPID_SUBJECT }}"
