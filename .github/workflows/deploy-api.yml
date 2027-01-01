@@ -9,6 +9,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     strategy:
+      # Side by side they run into Cloudflare's rate limit.
+      max-parallel: 1
+      fail-fast: false
       matrix:
         include:
           - name: "sports-api"

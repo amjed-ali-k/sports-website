@@ -29,6 +29,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: 'apps/web'
-          command: pages deploy dist --project-name=sports-web
+          # Has Wrangler installed. Without it the action runs npm, which fails here.
+          workingDirectory: 'apps/api'
+          command: pages deploy ../web/dist --project-name=sports-web
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
