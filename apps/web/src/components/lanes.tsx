@@ -38,7 +38,7 @@ export const Lanes = ({
   }
 
   return (
-    <ol className="bg-ink text-paper divide-paper divide-y">
+    <ol className="scoreboard bg-ink text-paper divide-paper divide-y">
       <li
         aria-label={t.laneLabel(leader.section.name, leader.points, leader.groupPoints)}
         className="relative flex h-47 flex-col justify-between p-4"
