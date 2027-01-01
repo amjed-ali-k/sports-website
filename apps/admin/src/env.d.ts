@@ -2,8 +2,8 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_URL: string;
-  readonly VITE_API_KEY: string;
-  // add more env variables as needed
+  /** Site that serves the generated certificates. */
+  readonly VITE_CERTIFICATE_URL: string;
 }
 
 interface ImportMeta {

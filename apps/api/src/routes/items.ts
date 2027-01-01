@@ -1,47 +1,85 @@
 import { z } from "zod";
-import { items, events, registrations, results } from "@sports/database";
-import { eq } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import {
+  certificates,
+  events,
+  items,
+  registrations,
+  results,
+} from "@sports/database";
+import { and, eq } from "drizzle-orm";
+import {
+  hono,
+  programDetailsSchema,
+  toId,
+  zodValidator,
+  type AppEnv,
+} from "../lib/api";
+import { alertInBackground, queueStarted } from "../lib/alerts";
+import { requireRole } from "../middleware/auth";
 
 const createItemSchema = z.object({
   name: z.string().min(1),
-  description: z.string().optional().nullable(),
   pointsFirst: z.number().min(0),
   pointsSecond: z.number().min(0),
   maxParticipants: z.number().min(1).optional().default(1),
   eventId: z.number(),
   gender: z.enum(["male", "female", "any"]),
   pointsThird: z.number().min(0),
-  iconName: z.string().nullish()
+  iconName: z.string().nullish(),
+  ...programDetailsSchema.shape,
 });
 
 const updateItemSchema = z.object({
   name: z.string().min(1).optional(),
   eventId: z.number().optional(),
   maxParticipants: z.number().min(1).optional().nullable(),
-  description: z.string().optional().nullable(),
   pointsFirst: z.number().min(0).optional(),
   pointsSecond: z.number().min(0).optional(),
   pointsThird: z.number().min(0).optional(),
   canRegister: z.number().optional(),
+  gender: z.enum(["male", "female", "any"]).optional(),
   iconName: z.string().nullish(),
   status: z.enum(["scheduled", "on-going", "finished"]).optional(),
+  ...programDetailsSchema.shape,
 });
 
+const findEvent = (
+  db: AppEnv["Variables"]["db"],
+  organizationId: number,
+  id: number
+) =>
+  db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, id), eq(events.organizationId, organizationId)))
+    .get();
+
+const findItem = (
+  db: AppEnv["Variables"]["db"],
+  organizationId: number,
+  id: number
+) =>
+  db
+    .select({ id: items.id, status: items.status, startsAt: items.startsAt })
+    .from(items)
+    .innerJoin(events, eq(items.eventId, events.id))
+    .where(and(eq(items.id, id), eq(events.organizationId, organizationId)))
+    .get();
+
 const router = hono()
-  .post("/", zodValidator(createItemSchema), async (c) => {
+  .post("/", requireRole("controller"), zodValidator(createItemSchema), async (c) => {
     const data = c.req.valid("json");
     const db = c.get("db");
 
-    // Check if category exists
-    const category = await db
-      .select()
-      .from(events)
-      .where(eq(events.id, data.eventId))
-      .get();
+    // Check if event exists
+    const event = await findEvent(
+      db,
+      c.get("user").organizationId,
+      data.eventId
+    );
 
-    if (!category) {
-      return c.json({ error: "Category not found" }, 404);
+    if (!event) {
+      return c.json({ error: "Event not found" }, 404);
     }
 
     const item = await db.insert(items).values(data).returning().get();
@@ -60,12 +98,13 @@ const router = hono()
       })
       .from(items)
       .innerJoin(events, eq(items.eventId, events.id))
+      .where(eq(events.organizationId, c.get("user").organizationId))
       .all();
 
     return c.json(allItems);
   })
   .get("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
     const item = await db
@@ -77,8 +116,13 @@ const router = hono()
         },
       })
       .from(items)
-      .where(eq(items.id, id))
       .innerJoin(events, eq(items.eventId, events.id))
+      .where(
+        and(
+          eq(items.id, id),
+          eq(events.organizationId, c.get("user").organizationId)
+        )
+      )
       .get();
 
     if (!item) {
@@ -87,62 +131,81 @@ const router = hono()
 
     return c.json(item);
   })
-  .put("/:id", zodValidator(updateItemSchema), async (c) => {
-    const id = Number(c.req.param("id"));
+  .put("/:id", requireRole("manager"), zodValidator(updateItemSchema), async (c) => {
+    const id = toId(c.req.param("id"));
     const data = c.req.valid("json");
     const db = c.get("db");
 
     // Check if item exists
-    const existingItem = await db
-      .select()
-      .from(items)
-      .where(eq(items.id, id))
-      .get();
+    const existingItem = await findItem(
+      db,
+      c.get("user").organizationId,
+      id
+    );
 
     if (!existingItem) {
       return c.json({ error: "Item not found" }, 404);
     }
     if (data.eventId) {
-      // Check if category exists
-      const category = await db
-        .select()
-        .from(events)
-        .where(eq(events.id, data.eventId))
-        .get();
+      // Check if event exists
+      const event = await findEvent(
+      db,
+      c.get("user").organizationId,
+      data.eventId
+    );
 
-      if (!category) {
-        return c.json({ error: "Category not found" }, 404);
+      if (!event) {
+        return c.json({ error: "Event not found" }, 404);
       }
     }
 
     const updatedItem = await db
       .update(items)
-      .set(data)
+      .set({
+        ...data,
+        // A new time deserves a new reminder.
+        ...(data.startsAt !== undefined &&
+          data.startsAt !== existingItem.startsAt && { reminderSentAt: null }),
+      })
       .where(eq(items.id, id))
       .returning()
       .get();
 
+    if (
+      updatedItem.status === "on-going" &&
+      existingItem.status !== "on-going"
+    ) {
+      await alertInBackground(c, (db) => queueStarted(db, "item", updatedItem));
+    }
+
     return c.json(updatedItem);
   })
-  .delete("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+  .delete("/:id", requireRole("manager"), async (c) => {
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
     // Check if item exists
-    const existingItem = await db
-      .select()
-      .from(items)
-      .where(eq(items.id, id))
-      .get();
+    const existingItem = await findItem(
+      db,
+      c.get("user").organizationId,
+      id
+    );
 
     if (!existingItem) {
       return c.json({ error: "Item not found" }, 404);
     }
 
-    await db.delete(results).where(eq(results.itemId, id));
-    await db.delete(registrations).where(eq(registrations.itemId, id));
-    await db.delete(items).where(eq(items.id, id));
-    
+    await db.batch([
+      db.delete(results).where(eq(results.itemId, id)),
+      db.delete(registrations).where(eq(registrations.itemId, id)),
+      db
+        .delete(certificates)
+        .where(
+          and(eq(certificates.itemtype, "item"), eq(certificates.itemId, id))
+        ),
+      db.delete(items).where(eq(items.id, id)),
+    ]);
+
     return c.json({ success: true });
   });
 

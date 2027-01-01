@@ -46,28 +46,26 @@ export const EditSectionPage = () => {
     resolver: zodResolver(sectionSchema),
   });
 
+  const { reset } = form;
   useEffect(() => {
-    if (section) {
-      form.reset(section);
-    }
-  }, [section]);
+    if (section) reset(section);
+  }, [section, reset]);
   const { toast } = useToast();
 
-  const createSection = useMutation({
+  const updateSection = useMutation({
     mutationFn: (data: SectionFormValues) =>
       apiClient.editSection(Number(sectionId), data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sections"] });
-      form.reset();
       toast({
         title: "Success",
-        description: "Section has been created successfully.",
+        description: "Section has been updated successfully.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to create section. Please try again.",
+        description: error.message,
         variant: "destructive",
       });
     },
@@ -93,7 +91,7 @@ export const EditSectionPage = () => {
         <CardContent>
           <Form {...form}>
             <form
-              onSubmit={form.handleSubmit((data) => createSection.mutate(data))}
+              onSubmit={form.handleSubmit((data) => updateSection.mutate(data))}
               className="space-y-6"
             >
               <FormField
@@ -102,7 +100,7 @@ export const EditSectionPage = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Section Name</FormLabel>
-                    <Input {...field} placeholder="e.g., Computer Science" />
+                    <Input {...field} value={field.value ?? ""} placeholder="e.g., Computer Science" />
                     <FormMessage />
                   </FormItem>
                 )}
@@ -174,9 +172,9 @@ export const EditSectionPage = () => {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={createSection.isPending}
+                disabled={updateSection.isPending}
               >
-                {createSection.isPending ? "Editing..." : "Edit Section"}
+                {updateSection.isPending ? "Editing..." : "Edit Section"}
               </Button>
             </form>
           </Form>

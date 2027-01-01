@@ -57,6 +57,13 @@
       "when": 1741729081404,
       "tag": "0007_bouncy_mongoose",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798826705256,
+      "tag": "0008_public_features",
+      "breakpoints": true
     }
   ]
 }

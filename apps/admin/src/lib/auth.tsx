@@ -1,19 +1,35 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
-  ReactNode,
+  type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
-import { bareApiClient } from "./api";
+import { useQueryClient } from "@tanstack/react-query";
 import { jwtDecode } from "jwt-decode";
+import { Navigate, useNavigate } from "react-router-dom";
+import {
+  apiClient,
+  bareApiClient,
+  TOKEN_KEY,
+  UNAUTHORIZED_EVENT,
+} from "./api";
+
+export type Role = "rep" | "manager" | "controller" | "super_admin";
+
+const ROLE_LEVEL: Record<Role, number> = {
+  rep: 1,
+  manager: 2,
+  controller: 3,
+  super_admin: 4,
+};
 
 interface Admin {
   id: number;
   email: string;
   name: string;
-  role: "rep" | "manager" | "controller";
+  role: Role;
   organizationId: number;
   avatar?: string | null;
 }
@@ -21,105 +37,67 @@ interface Admin {
 interface AuthContextType {
   admin: Admin | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
-  isLoading: boolean;
+  logout: () => void;
+  /** Re-reads the signed-in admin, e.g. after the profile was edited. */
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const TOKEN_KEY = "sports_admin_token";
-
-// Function to handle 401 responses globally
-const setup401Handler = (logoutFn: () => Promise<any> | any) => {
-  const originalFetch = window.fetch;
-  window.fetch = async (...args) => {
-    const response = await originalFetch(...args);
-    if (response.status === 401) {
-      await logoutFn();
-    }
-    return response;
-  };
+/** The admin in the stored token, if there is one that hasn't expired. */
+const readStoredAdmin = (): Admin | null => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return null;
+  try {
+    const decoded = jwtDecode<Admin & { exp?: number }>(token);
+    if (!decoded.exp || decoded.exp * 1000 > Date.now()) return decoded;
+  } catch {
+    // Not a token; treated like an expired one.
+  }
+  localStorage.removeItem(TOKEN_KEY);
+  return null;
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [admin, setAdmin] = useState<Admin | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [admin, setAdmin] = useState<Admin | null>(readStoredAdmin);
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const logout = async () => {
-    try {
-      await bareApiClient.auth.logout.$post();
-    } catch (error) {
-      console.error("Logout failed:", error);
-    } finally {
-      localStorage.removeItem(TOKEN_KEY);
-      setAdmin(null);
-      navigate("/login");
-    }
-  };
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setAdmin(null);
+    // The next admin must not see data cached for this one.
+    queryClient.clear();
+    navigate("/login");
+  }, [navigate, queryClient]);
 
-  // Set up 401 handler once when component mounts
-  useEffect(() => {
-    setup401Handler(() => {
-      console.log("401 handled");
-    });
+  const refresh = useCallback(async () => {
+    setAdmin(await apiClient.getMe());
   }, []);
 
   useEffect(() => {
-    checkAuth();
-  }, []);
+    window.addEventListener(UNAUTHORIZED_EVENT, logout);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, logout);
+  }, [logout]);
 
-  const checkAuth = async () => {
-    try {
-      const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) {
-        setIsLoading(false);
-        return;
-      }
-
-      // Verify token validity
-      try {
-        const decoded = jwtDecode<Admin & { exp: number }>(token);
-        // Check if token is expired (if exp claim exists)
-        if (decoded.exp && decoded.exp * 1000 < Date.now()) {
-          await logout();
-          return;
-        }
-        setAdmin(decoded);
-      } catch (error) {
-        console.error("Invalid token:", error);
-        await logout();
-      }
-    } catch (error) {
-      console.error("Auth check failed:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // The token only holds the details from when it was issued.
+  const isSignedIn = admin !== null;
+  useEffect(() => {
+    if (isSignedIn) refresh().catch(() => {});
+  }, [isSignedIn, refresh]);
 
   const login = async (email: string, password: string) => {
     const response = await bareApiClient.auth.login.$post({
       json: { email, password },
     });
-
-    if (!response.ok) {
-      const error = await response.json();
-      if ("message" in error) {
-        throw new Error(error.message || "Login failed");
-      }
-    }
-
     const data = await response.json();
-    if ("token" in data) {
-      localStorage.setItem(TOKEN_KEY, data.token);
-      const decodedToken = jwtDecode<Admin>(data.token);
-      setAdmin(decodedToken);
-      navigate("/");
-    }
+    if (!("token" in data)) throw new Error("Login failed");
+    localStorage.setItem(TOKEN_KEY, data.token);
+    setAdmin(jwtDecode<Admin>(data.token));
   };
 
   return (
-    <AuthContext.Provider value={{ admin, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ admin, login, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );
@@ -133,81 +111,28 @@ export function useAuth() {
   return context;
 }
 
-export function useRequireAuth(
-  requiredRole?: "rep" | "manager" | "controller"
-) {
-  const { admin, isLoading } = useAuth();
-  const navigate = useNavigate();
+/** Whether the signed-in admin has at least the given role. */
+export const useRole = (requiredRole: Role = "rep") => {
+  const { admin } = useAuth();
+  return !!admin && ROLE_LEVEL[admin.role] >= ROLE_LEVEL[requiredRole];
+};
 
-  useEffect(() => {
-    if (!isLoading && !admin) {
-      navigate("/login");
-    }
-
-    if (!isLoading && admin && requiredRole) {
-      const roleLevel = {
-        rep: 1,
-        manager: 2,
-        controller: 3,
-      };
-
-      if (roleLevel[admin.role] < roleLevel[requiredRole]) {
-        navigate("/");
-      }
-    }
-  }, [admin, isLoading, navigate, requiredRole]);
-
-  return { admin, isLoading };
-}
-
-interface ProtectedRouteProps {
+interface ProtectedProps {
   children: ReactNode;
-  requiredRole?: "rep" | "manager" | "controller";
+  requiredRole?: Role;
 }
 
-export function ProtectedRoute({
-  children,
-  requiredRole,
-}: ProtectedRouteProps) {
-  const { admin, isLoading } = useRequireAuth(requiredRole);
+/** Renders the page only for admins with the role, and redirects the others. */
+export function ProtectedRoute({ children, requiredRole }: ProtectedProps) {
+  const { admin } = useAuth();
+  const isAllowed = useRole(requiredRole);
 
-  if (isLoading) {
-    return <div>Loading...</div>;
-  }
-
-  if (!admin) {
-    return null;
-  }
-
+  if (!admin) return <Navigate to="/login" replace />;
+  if (!isAllowed) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
-export const useRole = (requiredRole?: "rep" | "manager" | "controller") => {
-  const { admin, isLoading } = useAuth();
-
-  if (!isLoading && admin && requiredRole) {
-    const roleLevel = {
-      rep: 1,
-      manager: 2,
-      controller: 3,
-    };
-
-    if (roleLevel[admin.role] >= roleLevel[requiredRole]) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-export function ProtectedView({
-  children,
-  requiredRole,
-}: {
-  children: ReactNode;
-  requiredRole?: "rep" | "manager" | "controller";
-}) {
-  const isDisplay = useRole(requiredRole);
-
-  return isDisplay ? <>{children}</> : null;
+/** Renders part of a page only for admins with the role. */
+export function ProtectedView({ children, requiredRole }: ProtectedProps) {
+  return useRole(requiredRole) ? <>{children}</> : null;
 }

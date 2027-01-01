@@ -1,27 +1,53 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["**/.env.*local"],
+  "globalDependencies": [
+    "**/.env.*local"
+  ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
+      "env": [
+        "VITE_*"
+      ]
     },
     "db:migrate": {
-      "env": ["CF_TOKEN", "CF_ACCOUNT_ID"],
-      "passThroughEnv": ["CF_TOKEN", "CF_ACCOUNT_ID"]
+      "env": [
+        "CF_TOKEN",
+        "CF_ACCOUNT_ID"
+      ],
+      "passThroughEnv": [
+        "CF_TOKEN",
+        "CF_ACCOUNT_ID"
+      ]
     },
     "db:generate": {
-      "env": ["CF_TOKEN", "CF_ACCOUNT_ID"],
-      "passThroughEnv": ["CF_TOKEN", "CF_ACCOUNT_ID"]
+      "env": [
+        "CF_TOKEN",
+        "CF_ACCOUNT_ID"
+      ],
+      "passThroughEnv": [
+        "CF_TOKEN",
+        "CF_ACCOUNT_ID"
+      ]
     },
-    "db:push": {
-      "env": ["CF_TOKEN", "CF_ACCOUNT_ID"],
-      "passThroughEnv": ["CF_TOKEN", "CF_ACCOUNT_ID"]
+    "lint": {
+      "dependsOn": [
+        "^build"
+      ]
     },
-    "lint": {},
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

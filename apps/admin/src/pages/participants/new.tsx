@@ -26,8 +26,8 @@ import { useNavigate } from "react-router-dom";
 
 const formSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
-  sectionId: z.coerce.number().min(1, "Section is required"),
-  batch: z.string(),
+  sectionId: z.number().min(1, "Section is required"),
+  batch: z.string().min(1, "Batch is required"),
   gender: z.enum(["male", "female"]),
   avatar: z.string().optional(),
   chestNo: z.string().nullish(),
@@ -46,6 +46,7 @@ export const CreateParticipantsPage = () => {
 
   const form = useForm<ParticipantFormValues>({
     resolver: zodResolver(formSchema),
+    defaultValues: { fullName: "", batch: "", no: "", chestNo: "", avatar: "" },
   });
 
   const { toast } = useToast();
@@ -61,7 +62,10 @@ export const CreateParticipantsPage = () => {
           batch: _data.batch,
           sectionId: _data.sectionId,
           gender: _data.gender,
-          no: undefined,
+          fullName: "",
+          avatar: "",
+          chestNo: "",
+          no: "",
         });
       }
       toast({
@@ -69,10 +73,10 @@ export const CreateParticipantsPage = () => {
         description: "participant has been created successfully.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to create participant. Please try again.",
+        description: error.message,
         variant: "destructive",
       });
     },
@@ -110,7 +114,7 @@ export const CreateParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Full Name</FormLabel>
                     <FormControl>
-                      <Input placeholder="John Doe" {...field} />
+                      <Input placeholder="John Doe" {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -130,9 +134,9 @@ export const CreateParticipantsPage = () => {
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Enter the unique identification number. Eg. Admisson no,
+                      Enter the unique identification number. Eg. Admission no,
                       Registration No etc. It can be used to identify
-                      participatns in later events.
+                      participants in later events.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -145,8 +149,8 @@ export const CreateParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Section</FormLabel>
                     <Select
-                      onValueChange={field.onChange}
-                      value={field.value?.toString()}
+                      onValueChange={(value) => field.onChange(Number(value))}
+                      value={field.value?.toString() ?? ""}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -181,12 +185,12 @@ export const CreateParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Batch</FormLabel>
                     <FormControl>
-                      <Input placeholder="EL2024" {...field} />
+                      <Input placeholder="EL2024" {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormDescription className="text-xs">
                       Enter the code of batch. Using codes with{" "}
                       <span className="font-bold">passout year </span>
-                      will better. It can be used to identify participatns in
+                      will better. It can be used to identify participants in
                       later events.
                     </FormDescription>
                     <FormMessage />
@@ -200,7 +204,7 @@ export const CreateParticipantsPage = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Gender</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select gender" />
@@ -229,7 +233,7 @@ export const CreateParticipantsPage = () => {
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Optional Chest No
+                      Generated automatically if left blank
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -240,7 +244,7 @@ export const CreateParticipantsPage = () => {
                 name="avatar"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Logo</FormLabel>
+                    <FormLabel>Photo</FormLabel>
                     <FormControl>
                       <div>
                         {field.value && (

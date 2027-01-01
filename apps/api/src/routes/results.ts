@@ -1,117 +1,109 @@
-import { z } from "zod";
 import {
-  results,
+  certificates,
   items,
-  registrations,
   participants,
+  registrations,
+  results,
   sections,
-  events,
 } from "@sports/database";
-import { eq, and, sql, desc, ne } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { alertInBackground, queueIndividualResult } from "../lib/alerts";
+import {
+  hono,
+  markSchema,
+  toId,
+  zodValidator,
+  type AppEnv,
+} from "../lib/api";
+import { orgItemIds } from "../lib/scope";
+import { requireRole } from "../middleware/auth";
+
+const positionSchema = z.enum(["first", "second", "third"]);
 
 const createResultSchema = z.object({
   itemId: z.number(),
-  position: z.enum(["first", "second", "third"]),
+  position: positionSchema,
   registrationId: z.number(),
+  mark: markSchema,
 });
 
 const updateResultSchema = z.object({
-  position: z.enum(["first", "second", "third"]),
+  position: positionSchema,
   registrationId: z.number(),
+  mark: markSchema,
 });
 
-const router = hono()
-  .post("/", zodValidator(createResultSchema), async (c) => {
-    const data = c.req.valid("json");
-    const db = c.get("db");
-
-    // Verify if item and registration exist
-    const [item, registration] = await Promise.all([
-      db
-        .select({
-          pointsFirst: items.pointsFirst,
-          pointsSecond: items.pointsSecond,
-          pointsThird: items.pointsThird,
-        })
-        .from(items)
-        .where(
-          and(
-            eq(items.id, data.itemId),
-            eq(events.organizationId, c.get("user").organizationId)
-          )
-        )
-        .leftJoin(events, eq(items.eventId, events.id))
-        .get(),
-      db
-        .select()
-        .from(registrations)
-        .where(eq(registrations.id, data.registrationId))
-        .get(),
-    ]);
-
-    if (!item || !registration) {
-      return c.json({ error: "Item or registration not found" }, 404);
-    }
-
-    // // Check if result already exists
-    // const existingResult = await db
-    //   .select()
-    //   .from(results)
-    //   .where(
-    //     and(
-    //       eq(results.itemId, data.itemId),
-    //       eq(results.position, data.position)
-    //     )
-    //   )
-    //   .get();
-
-    // if (existingResult) {
-    //   return c.json({ error: "Position already taken for this item" }, 400);
-    // }
-
-    // Get registration details to check if it's a group
-    const registrationDetails = await db
-      .select({
-        registration: registrations,
-        item: items,
-        participantCount:
-          sql<number>`COUNT(DISTINCT ${registrations.participantId})`.as(
-            "participant_count"
-          ),
-      })
-      .from(registrations)
-      .innerJoin(items, eq(registrations.itemId, items.id))
-      .where(
-        and(
-          eq(registrations.id, data.registrationId),
-          eq(registrations.itemId, data.itemId)
-        )
+/** The item's points, provided the registration is for that item and organization. */
+const findItemPoints = (
+  db: AppEnv["Variables"]["db"],
+  organizationId: number,
+  itemId: number,
+  registrationId: number
+) =>
+  db
+    .select({
+      first: items.pointsFirst,
+      second: items.pointsSecond,
+      third: items.pointsThird,
+    })
+    .from(registrations)
+    .innerJoin(items, eq(registrations.itemId, items.id))
+    .where(
+      and(
+        eq(registrations.id, registrationId),
+        eq(items.id, itemId),
+        inArray(items.id, orgItemIds(db, organizationId))
       )
-      .groupBy(registrations.id)
-      .get();
+    )
+    .get();
 
-    if (!registrationDetails) {
-      return c.json({ error: "Registration not found" }, 404);
+/** Id of the result a registration already has, if any. */
+const findResultId = async (
+  db: AppEnv["Variables"]["db"],
+  registrationId: number
+) =>
+  (
+    await db
+      .select({ id: results.id })
+      .from(results)
+      .where(eq(results.registrationId, registrationId))
+      .get()
+  )?.id;
+
+const router = hono()
+  .post(
+    "/",
+    requireRole("controller"),
+    zodValidator(createResultSchema),
+    async (c) => {
+      const data = c.req.valid("json");
+      const db = c.get("db");
+
+      const points = await findItemPoints(
+        db,
+        c.get("user").organizationId,
+        data.itemId,
+        data.registrationId
+      );
+      if (!points) {
+        return c.json({ error: "Item or registration not found" }, 404);
+      }
+      // Several registrations may share a position (a tie), but one registration
+      // can't be placed twice.
+      if (await findResultId(db, data.registrationId)) {
+        return c.json({ error: "This participant already has a result" }, 400);
+      }
+
+      const result = await db
+        .insert(results)
+        .values({ ...data, points: points[data.position] })
+        .returning()
+        .get();
+      await alertInBackground(c, (db) => queueIndividualResult(db, result));
+      return c.json(result, 201);
     }
-
-    const points =
-      data.position === "first"
-        ? item.pointsFirst
-        : data.position === "second"
-          ? item.pointsSecond
-          : item.pointsThird;
-
-    const result = await db
-      .insert(results)
-      .values({
-        ...data,
-        points,
-      })
-      .returning()
-      .get();
-    return c.json(result, 201);
-  })
+  )
   .get("/", async (c) => {
     const db = c.get("db");
     const allResults = await db
@@ -126,14 +118,17 @@ const router = hono()
         },
       })
       .from(results)
-      .innerJoin(sections, eq(sections.id, participants.sectionId))
       .innerJoin(registrations, eq(results.registrationId, registrations.id))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
+      .innerJoin(sections, eq(sections.id, participants.sectionId))
+      .where(
+        inArray(results.itemId, orgItemIds(db, c.get("user").organizationId))
+      )
       .all();
     return c.json(allResults);
   })
   .get("/item/:itemId", async (c) => {
-    const itemId = Number(c.req.param("itemId"));
+    const itemId = toId(c.req.param("itemId"));
     const db = c.get("db");
 
     const itemResults = await db
@@ -143,6 +138,7 @@ const router = hono()
         position: results.position,
         registrationId: results.registrationId,
         points: results.points,
+        mark: results.mark,
         createdAt: results.createdAt,
         updatedAt: results.updatedAt,
         participant: {
@@ -161,7 +157,7 @@ const router = hono()
     return c.json(itemResults);
   })
   .get("/participant/:participantId", async (c) => {
-    const participantId = Number(c.req.param("participantId"));
+    const participantId = toId(c.req.param("participantId"));
     const db = c.get("db");
 
     const participantResults = await db
@@ -200,6 +196,7 @@ const router = hono()
       .leftJoin(participants, eq(sections.id, participants.sectionId))
       .leftJoin(registrations, eq(participants.id, registrations.participantId))
       .leftJoin(results, eq(registrations.id, results.registrationId))
+      .where(eq(sections.organizationId, c.get("user").organizationId))
       .groupBy(sections.id, sections.name)
       .orderBy(sql`total_points DESC`)
       .all();
@@ -207,14 +204,16 @@ const router = hono()
     return c.json(leaderboard);
   })
   .get("/totals/section/:sectionId/:eventId", async (c) => {
-    const sectionId = c.req.param("sectionId");
-    const eventId = c.req.param("eventId");
+    const sectionId = toId(c.req.param("sectionId"));
+    const eventId = toId(c.req.param("eventId"));
     const db = c.get("db");
     const totals = await db
       .select({
         participantId: registrations.participantId,
         participantName: participants.fullName,
-        totalPoints: sql<number>` SUM(COALESCE(${results.points}, 0)) `,
+        totalPoints: sql<number>`SUM(COALESCE(${results.points}, 0))`.as(
+          "total_points"
+        ),
       })
       .from(registrations)
       .innerJoin(participants, eq(participants.id, registrations.participantId))
@@ -222,8 +221,8 @@ const router = hono()
       .leftJoin(results, eq(results.registrationId, registrations.id))
       .where(
         and(
-          eq(items.eventId, Number(eventId)),
-          eq(participants.sectionId, Number(sectionId))
+          eq(items.eventId, eventId),
+          eq(participants.sectionId, sectionId)
         )
       )
       .groupBy(registrations.participantId, participants.fullName)
@@ -232,85 +231,75 @@ const router = hono()
 
     return c.json(totals);
   })
-  .put("/:id", zodValidator(updateResultSchema), async (c) => {
-    const id = Number(c.req.param("id"));
-    const data = c.req.valid("json");
+  .put(
+    "/:id",
+    requireRole("controller"),
+    zodValidator(updateResultSchema),
+    async (c) => {
+      const id = toId(c.req.param("id"));
+      const data = c.req.valid("json");
+      const db = c.get("db");
+
+      const existingResult = await db
+        .select({ itemId: results.itemId })
+        .from(results)
+        .where(eq(results.id, id))
+        .get();
+      if (!existingResult) return c.json({ error: "Result not found" }, 404);
+
+      const points = await findItemPoints(
+        db,
+        c.get("user").organizationId,
+        existingResult.itemId,
+        data.registrationId
+      );
+      if (!points) return c.json({ error: "Registration not found" }, 404);
+
+      const takenBy = await findResultId(db, data.registrationId);
+      if (takenBy && takenBy !== id) {
+        return c.json({ error: "This participant already has a result" }, 400);
+      }
+
+      const updatedResult = await db
+        .update(results)
+        .set({ ...data, points: points[data.position] })
+        .where(eq(results.id, id))
+        .returning()
+        .get();
+      return c.json(updatedResult);
+    }
+  )
+  .delete("/:id", requireRole("manager"), async (c) => {
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
-    // Check if result exists
     const existingResult = await db
-      .select()
-      .from(results)
-      .where(eq(results.id, id))
-      .get();
-
-    if (!existingResult) {
-      return c.json({ error: "Result not found" }, 404);
-    }
-    const organizationId = c.get("user").organizationId;
-
-    // Check if registration exists
-    const registration = await db
-      .select()
-      .from(registrations)
-      .where(
-        and(
-          eq(registrations.id, data.registrationId),
-          eq(events.organizationId, organizationId)
-        )
-      )
-      .leftJoin(items, eq(registrations.itemId, items.id))
-      .leftJoin(events, eq(items.eventId, events.id))
-      .get();
-
-    if (!registration) {
-      return c.json({ error: "Registration not found" }, 404);
-    }
-
-    // Check if position is already taken by another result
-    const positionTaken = await db
-      .select()
+      .select({ itemId: results.itemId })
       .from(results)
       .where(
         and(
-          eq(results.itemId, existingResult.itemId),
-          eq(results.position, data.position),
-          ne(results.id, id)
+          eq(results.id, id),
+          inArray(results.itemId, orgItemIds(db, c.get("user").organizationId))
         )
       )
       .get();
+    if (!existingResult) return c.json({ error: "Result not found" }, 404);
 
-    if (positionTaken) {
-      return c.json({ error: "Position already taken for this item" }, 400);
-    }
-
-    const updatedResult = await db
-      .update(results)
-      .set(data)
-      .where(eq(results.id, id))
-      .returning()
-      .get();
-
-    return c.json(updatedResult);
-  })
-  .delete("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    const db = c.get("db");
-    const organizationId = c.get("user").organizationId;
-    // Check if result exists
-    const existingResult = await db
-      .select()
-      .from(results)
-      .where(and(eq(events.organizationId, organizationId), eq(results.id, id)))
-      .leftJoin(items, eq(items.id, results.itemId))
-      .leftJoin(events, eq(events.id, items.eventId))
-      .get();
-
-    if (!existingResult) {
-      return c.json({ error: "Result not found" }, 404);
-    }
-
-    await db.delete(results).where(eq(results.id, id));
+    // SQLite reuses freed ids, so a leftover prize certificate could later be
+    // shown for somebody else's result.
+    await db.batch([
+      db
+        .delete(certificates)
+        .where(
+          and(
+            eq(certificates.itemtype, "item"),
+            inArray(certificates.type, ["first", "second", "third"]),
+            eq(certificates.itemId, existingResult.itemId),
+            eq(certificates.ref, id)
+          )
+        ),
+      db.delete(results).where(eq(results.id, id)),
+    ]);
     return c.json({ success: true });
   });
 

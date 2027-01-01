@@ -28,12 +28,8 @@ import { CertificateInput, singleCertTemplate } from "@/components/certInput";
 const eventSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(1),
-  startDate: z.string().transform((value) => {
-    return new Date(value).toISOString();
-  }),
-  endDate: z.string().transform((value) => {
-    return new Date(value).toISOString();
-  }),
+  startDate: z.string().min(1, "Date is required"),
+  endDate: z.string().min(1, "Date is required"),
   description: z.string().optional(),
   eventStartTime: z.string().nullish(),
   issuer: z.string().optional(),
@@ -42,7 +38,7 @@ const eventSchema = z.object({
   registrationStartDate: z.string().nullish(),
   registrationEndDate: z.string().nullish(),
   image: z.string().nullish(),
-  maxRegistrationPerParticipant: z.number().int().min(1).default(3),
+  maxRegistrationPerParticipant: z.number().int().min(1),
   participationCertificate: z.string().optional(),
   participationBg: z.string().optional(),
   firstPrizeCertificate: z.string().optional(),
@@ -71,7 +67,13 @@ export default function NewEventsPage() {
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventSchema),
     defaultValues: {
-      id: undefined,
+      name: "",
+      description: "",
+      issuer: "",
+      issuerDescription: "",
+      startDate: "",
+      endDate: "",
+      maxRegistrationPerParticipant: 3,
     },
   });
 
@@ -109,8 +111,14 @@ export default function NewEventsPage() {
           values.participationBg;
       }
 
+      if (values.endDate < values.startDate) {
+        throw new Error("End date can't be before the start date");
+      }
+
       const res = await apiClient.createEvent({
         ...values,
+        startDate: new Date(values.startDate).toISOString(),
+        endDate: new Date(values.endDate).toISOString(),
         certificateTemplates: certificates,
       });
       if ("error" in res) {
@@ -124,7 +132,7 @@ export default function NewEventsPage() {
       form.reset();
       toast({
         title: "Success",
-        description: `Item creeated successfully`,
+        description: "Event created successfully",
       });
     },
     onError: (error) => {
@@ -166,7 +174,7 @@ export default function NewEventsPage() {
                   <FormItem>
                     <FormLabel>Name</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -179,7 +187,7 @@ export default function NewEventsPage() {
                   <FormItem>
                     <FormLabel>Description</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -192,7 +200,7 @@ export default function NewEventsPage() {
                   <FormItem>
                     <FormLabel>Certificate Issuer</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -205,7 +213,7 @@ export default function NewEventsPage() {
                   <FormItem>
                     <FormLabel>Certificate Issuer Description</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -221,7 +229,7 @@ export default function NewEventsPage() {
                       <FormControl>
                         <Input
                           type="number"
-                          {...field}
+                          {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                           onChange={(e) =>
                             field.onChange(parseInt(e.target.value))
                           }
@@ -238,7 +246,7 @@ export default function NewEventsPage() {
                     <FormItem>
                       <FormLabel>Start Date</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} value={field.value ?? ""} type="date" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -251,7 +259,7 @@ export default function NewEventsPage() {
                     <FormItem>
                       <FormLabel>End Date</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} value={field.value ?? ""} type="date" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -301,7 +309,11 @@ export default function NewEventsPage() {
                 bgName="thirdPrizeCertificateBg"
               />
 
-              <Button type="submit" className="w-full">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={mutation.isPending}
+              >
                 Create event
               </Button>
             </form>

@@ -10,7 +10,7 @@ import {
 } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { useNavigate } from "react-router-dom";
-import { CSVImportForm } from "@/components/participants/csv-import-form";
+import { CSVImportForm, type CSVRow } from "@/components/participants/csv-import-form";
 
 export const ImportParticipantsPage = () => {
   const queryClient = useQueryClient();
@@ -19,24 +19,26 @@ export const ImportParticipantsPage = () => {
   const navigate = useNavigate();
 
   const importParticipants = useMutation({
-    mutationFn: async (data: any[]) => {
-      console.table(data)
-      await Promise.all(
-        data.map((participant) => apiClient.createParticipant(participant))
-      );
+    mutationFn: async (rows: CSVRow[]) => {
+      const failures: string[] = [];
+      // One at a time: each new chest number depends on the previous ones.
+      for (const row of rows) {
+        try {
+          await apiClient.createParticipant(row);
+        } catch (error) {
+          failures.push(
+            `${row.fullName} (${row.no}): ${error instanceof Error ? error.message : "failed"}`
+          );
+        }
+      }
+      return { total: rows.length, failures };
     },
-    onSuccess: () => {
+    onSuccess: ({ total, failures }) => {
       queryClient.invalidateQueries({ queryKey: ["participants"] });
       toast({
-        title: "Success",
-        description: "Participants imported successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to import participants",
-        variant: "destructive",
+        title: failures.length ? "Some participants failed" : "Success",
+        description: `Imported ${total - failures.length} of ${total} participants`,
+        variant: failures.length ? "destructive" : "default",
       });
     },
   });
@@ -59,6 +61,16 @@ export const ImportParticipantsPage = () => {
             onImport={importParticipants.mutate}
             isLoading={importParticipants.isPending}
           />
+          {!!importParticipants.data?.failures.length && (
+            <div className="mt-4 text-sm text-destructive">
+              <p className="font-medium">These were not imported:</p>
+              <ul className="list-disc list-inside">
+                {importParticipants.data.failures.map((failure, index) => (
+                  <li key={index}>{failure}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

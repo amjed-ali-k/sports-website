@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -22,27 +22,26 @@ import {
 import { useAuth } from "../lib/auth";
 
 const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  email: z.email("Invalid email address"),
+  password: z.string().min(1, "Password is required"),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { admin, login } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
   });
 
   const onSubmit = async (values: LoginFormValues) => {
     try {
       setIsLoading(true);
       await login(values.email, values.password);
-      navigate("/");
     } catch (error) {
       toast({
         title: "Error",
@@ -53,6 +52,8 @@ export default function LoginPage() {
       setIsLoading(false);
     }
   };
+
+  if (admin) return <Navigate to="/" replace />;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
@@ -76,7 +77,7 @@ export default function LoginPage() {
                     <FormLabel>Email</FormLabel>
                     <FormControl>
                       <Input
-                        {...field}
+                        {...field} value={field.value ?? ""}
                         type="email"
                         placeholder="Enter your email"
                         disabled={isLoading}
@@ -95,7 +96,7 @@ export default function LoginPage() {
                     <FormLabel>Password</FormLabel>
                     <FormControl>
                       <Input
-                        {...field}
+                        {...field} value={field.value ?? ""}
                         type="password"
                         placeholder="Enter your password"
                         disabled={isLoading}

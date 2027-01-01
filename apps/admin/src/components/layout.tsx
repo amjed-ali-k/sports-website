@@ -26,7 +26,7 @@ import {
   UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import React from "react";
+import React, { Suspense } from "react";
 
 const roleConfig = {
   rep: {
@@ -54,7 +54,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-background font-body">
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-14 items-center">
           <Link to="/" className="mr-6 hidden lg:flex items-center space-x-2">
           <Trophy className="h-6 w-6" />
@@ -103,11 +103,11 @@ export default function Layout() {
                 <DropdownMenuItem className="cursor-pointer" asChild>
                   <Link to="/profile">Profile</Link>
                 </DropdownMenuItem>
-                {admin?.role === "controller" && (
+                <ProtectedView requiredRole="controller">
                   <DropdownMenuItem className="cursor-pointer" asChild>
                     <Link to="/admins">Admins</Link>
                   </DropdownMenuItem>
-                )}
+                </ProtectedView>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="cursor-pointer"
@@ -121,7 +121,9 @@ export default function Layout() {
         </div>
       </header>
       <main className="px-1 lg:container py-6">
-        <Outlet />
+        <Suspense fallback={<div>Loading...</div>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );
@@ -151,20 +153,18 @@ export function NavigationMenuComp() {
             <ul className="grid gap-3 p-2 md:w-[400px] lg:w-[500px] lg:grid-cols-[.75fr_1fr]">
               <li className="row-span-3 hidden md:list-item">
                 <NavigationMenuLink asChild>
-                  <a
-                    className="flex h-full w-full select-none flex-col justify-end rounded-md bg-gradient-to-b from-muted/50 to-muted p-6 no-underline outline-none focus:shadow-md"
-                    href="/"
+                  <Link
+                    className="flex h-full w-full select-none flex-col justify-end rounded-md bg-linear-to-b from-muted/50 to-muted p-6 no-underline outline-hidden focus:shadow-md"
+                    to="/"
                   >
                     <Trophy className="h-6 w-6" />
                     <div className="mb-2 mt-4 text-lg font-medium">
                       Sports Admin
                     </div>
                     <p className="text-sm leading-tight text-muted-foreground">
-                      Beautifully designed components that you can copy and
-                      paste into your apps. Accessible. Customizable. Open
-                      Source.
+                      See points and progress of the current events.
                     </p>
-                  </a>
+                  </Link>
                 </NavigationMenuLink>
               </li>
               <ListItem href="/participants" title="Participants">
@@ -173,7 +173,7 @@ export function NavigationMenuComp() {
               <ProtectedView requiredRole="controller">
 
               <ListItem href="/sections" title="Sections">
-                Departments/Sections can be created and manged here.
+                Departments/Sections can be created and managed here.
               </ListItem>
               <ListItem href="/events" title="Events">
                 Manage events here.
@@ -211,20 +211,20 @@ export function NavigationMenuComp() {
 }
 
 const ListItem = React.forwardRef<
-  React.ElementRef<"a">,
+  HTMLAnchorElement,
   React.ComponentPropsWithoutRef<"a">
->(({ className, title, children, ...props }, ref) => {
+>(({ className, title, children, href = "#", ...props }, ref) => {
   return (
     <li>
       <NavigationMenuLink asChild>
         <Link
           ref={ref}
           className={cn(
-            "block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
+            "block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-hidden transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
             className
           )}
           {...props}
-          to={props.href || "#"}
+          to={href}
         >
           <div className="text-sm font-medium leading-none">{title}</div>
           <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">

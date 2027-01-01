@@ -54,13 +54,6 @@ export const NewItemFormDialog = ({
 }) => {
   const [isOpen, _setIsOpen] = useState(false);
 
-  useEffect(() => {
-    if (editingItem) {
-      _setIsOpen(true);
-      form.reset(editingItem);
-    }
-  }, [editingItem]);
-
   const setIsOpen = (e: boolean) => {
     if (!e) {
       setEditingItem(null);
@@ -74,14 +67,21 @@ export const NewItemFormDialog = ({
   const form = useForm<ItemFormValues>({
     resolver: zodResolver(itemSchema),
     defaultValues: {
-      id: undefined,
+      name: "",
       gender: "any",
       pointsFirst: 5,
       pointsSecond: 3,
       pointsThird: 1,
-      // status: "yet_to_begin",
     },
   });
+
+  const { reset } = form;
+  useEffect(() => {
+    if (editingItem) {
+      _setIsOpen(true);
+      reset(editingItem);
+    }
+  }, [editingItem, reset]);
 
   const { data: events } = useQuery({
     queryKey: ["events"],
@@ -141,7 +141,7 @@ export const NewItemFormDialog = ({
                 <FormItem>
                   <FormLabel>Name</FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    <Input {...field} value={field.value ?? ""} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -156,7 +156,7 @@ export const NewItemFormDialog = ({
                   <FormLabel>Event</FormLabel>
                   <Select
                     onValueChange={(value) => field.onChange(parseInt(value))}
-                    value={field.value?.toString()}
+                    value={field.value?.toString() ?? ""}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select event" />
@@ -180,7 +180,7 @@ export const NewItemFormDialog = ({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Gender</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -205,7 +205,7 @@ export const NewItemFormDialog = ({
                     <FormControl>
                       <Input
                         type="number"
-                        {...field}
+                        {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                         onChange={(e) =>
                           field.onChange(parseInt(e.target.value))
                         }
@@ -225,7 +225,7 @@ export const NewItemFormDialog = ({
                     <FormControl>
                       <Input
                         type="number"
-                        {...field}
+                        {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                         onChange={(e) =>
                           field.onChange(parseInt(e.target.value))
                         }
@@ -245,7 +245,7 @@ export const NewItemFormDialog = ({
                     <FormControl>
                       <Input
                         type="number"
-                        {...field}
+                        {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                         onChange={(e) =>
                           field.onChange(parseInt(e.target.value))
                         }
@@ -265,7 +265,7 @@ export const NewItemFormDialog = ({
                   <FormControl>
                     {/* <Input
                         type="number"
-                        {...field}
+                        {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                         onChange={(e) =>
                           field.onChange(parseInt(e.target.value))
                         }

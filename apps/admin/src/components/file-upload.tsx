@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Dropzone from "react-dropzone";
-import { filesize } from "filesize"; // Ensure you have this library installed
+import { filesize } from "filesize";
 import { Button, Label } from "@sports/ui";
 import { Image, Loader, Trash } from "lucide-react";
 import { apiClient } from "@/lib/api";
@@ -12,7 +12,7 @@ export const FileUpload = ({
 }) => {
   const [acceptedFiles, setAcceptedFiles] = useState<File[]>([]); // State to manage accepted files
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   return (
     <Dropzone
       accept={{
@@ -21,19 +21,21 @@ export const FileUpload = ({
       disabled={uploading}
       multiple={false}
       onDrop={(files) => {
+        if (!files.length) {
+          setError("Only JPG or PNG images up to 5 MB can be uploaded.");
+          return;
+        }
         setAcceptedFiles(files);
         const fd = new FormData();
         fd.append("image", files[0]);
-        setError(false);
+        setError("");
         setUploading(true);
         apiClient
           .uploadFile(fd)
-          .then((res: { url: string }) => {
-            onFileUpload(res);
-          })
+          .then(onFileUpload)
           .catch(() => {
             setAcceptedFiles([]);
-            setError(true);
+            setError("Uploading image failed. Try again!");
           })
           .finally(() => {
             setUploading(false);
@@ -52,7 +54,7 @@ export const FileUpload = ({
             <div className="flex items-center gap-x-3 py-4">
               <Label
                 htmlFor="Products"
-                className="text-sm flex-col text-[7E8DA0] flex items-center cursor-pointer focus:outline-none focus:underline"
+                className="text-sm flex-col text-[#7E8DA0] flex items-center cursor-pointer focus:outline-hidden focus:underline"
               >
                 <Image />
                 <div>Upload Image</div>
@@ -90,7 +92,7 @@ export const FileUpload = ({
               </Button>
             </div>
           )}
-          {error && <p className="text-rose-600 text-xs pb-3">Uploading image failed. Try again!</p>}
+          {error && <p className="text-rose-600 text-xs pb-3">{error}</p>}
         </div>
       )}
     </Dropzone>

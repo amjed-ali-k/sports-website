@@ -25,8 +25,8 @@ import { FileUpload } from "../file-upload";
 
 const formSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
-  sectionId: z.coerce.number().min(1, "Section is required"),
-  batch: z.string(),
+  sectionId: z.number().min(1, "Section is required"),
+  batch: z.string().min(1, "Batch is required"),
   gender: z.enum(["male", "female"]),
   avatar: z.string().optional(),
   chestNo: z.string().nullish(),
@@ -41,18 +41,14 @@ interface ParticipantFormProps {
 export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
   const { data: sections = [] } = useQuery({
     queryKey: ["sections"],
-    queryFn: () =>
-      apiClient.getSections().then((s) => {
-        s.length && form.setValue("sectionId", s[0].id);
-        return s;
-      }),
+    queryFn: () => apiClient.getSections(),
   });
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       fullName: "",
-      sectionId: sections[0]?.id || 1,
+      batch: "",
       gender: "male",
       avatar: "",
     },
@@ -64,7 +60,10 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
       batch: data.batch,
       sectionId: data.sectionId,
       gender: data.gender,
-      no: undefined,
+      fullName: "",
+      avatar: "",
+      chestNo: "",
+      no: "",
     });
   };
   const image = form.watch("avatar");
@@ -79,7 +78,7 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
             <FormItem>
               <FormLabel>Full Name</FormLabel>
               <FormControl>
-                <Input placeholder="John Doe" {...field} />
+                <Input placeholder="John Doe" {...field} value={field.value ?? ""} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -92,11 +91,11 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
             <FormItem>
               <FormLabel>No</FormLabel>
               <FormControl>
-                <Input placeholder="23424" {...field} />
+                <Input placeholder="23424" {...field} value={field.value || ""} />
               </FormControl>
               <FormDescription className="text-xs">
-                Enter the unique identification number. Eg. Admisson no,
-                Registration No etc. It can be used to identify participatns in
+                Enter the unique identification number. Eg. Admission no,
+                Registration No etc. It can be used to identify participants in
                 later events.
               </FormDescription>
               <FormMessage />
@@ -126,8 +125,8 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
             <FormItem>
               <FormLabel>Section</FormLabel>
               <Select
-                onValueChange={field.onChange}
-                value={field.value.toString()}
+                onValueChange={(value) => field.onChange(Number(value))}
+                value={field.value?.toString() ?? ""}
               >
                 <FormControl>
                   <SelectTrigger>
@@ -161,12 +160,12 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
             <FormItem>
               <FormLabel>Batch</FormLabel>
               <FormControl>
-                <Input placeholder="EL2024" {...field} />
+                <Input placeholder="EL2024" {...field} value={field.value ?? ""} />
               </FormControl>
               <FormDescription className="text-xs">
                 Enter the code of batch. Using codes with{" "}
                 <span className="font-bold">passout year </span>
-                will better. It can be used to identify participatns in later
+                will better. It can be used to identify participants in later
                 events.
               </FormDescription>
               <FormMessage />
@@ -180,7 +179,7 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Gender</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value}>
+              <Select onValueChange={field.onChange} value={field.value ?? ""}>
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue placeholder="Select gender" />

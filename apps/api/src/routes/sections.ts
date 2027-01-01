@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { sections } from "@sports/database";
 import { and, eq } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { hono, toId, zodValidator } from "../lib/api";
+import { requireRole } from "../middleware/auth";
 
 const createSectionSchema = z.object({
   name: z.string().min(1),
@@ -22,17 +23,26 @@ const updateSectionSchema = z.object({
 const router = hono()
   .get("/", async (c) => {
     const db = c.get("db");
-    const allSections = await db.select().from(sections).all();
+    const allSections = await db
+      .select()
+      .from(sections)
+      .where(eq(sections.organizationId, c.get("user").organizationId))
+      .all();
     return c.json(allSections);
   })
   .get("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
     const section = await db
       .select()
       .from(sections)
-      .where(eq(sections.id, id))
+      .where(
+        and(
+          eq(sections.id, id),
+          eq(sections.organizationId, c.get("user").organizationId)
+        )
+      )
       .get();
 
     if (!section) {
@@ -41,7 +51,7 @@ const router = hono()
 
     return c.json(section);
   })
-  .post("/", zodValidator(createSectionSchema), async (c) => {
+  .post("/", requireRole("controller"), zodValidator(createSectionSchema), async (c) => {
     const { name, logo, color, description, slug } = c.req.valid("json");
     const db = c.get("db");
     const organizationId = c.get("user").organizationId;
@@ -49,7 +59,12 @@ const router = hono()
     const existingSection = await db
       .select()
       .from(sections)
-      .where(eq(sections.name, name))
+      .where(
+        and(
+          eq(sections.name, name),
+          eq(sections.organizationId, organizationId)
+        )
+      )
       .get();
 
     if (existingSection) {
@@ -71,8 +86,8 @@ const router = hono()
 
     return c.json(section, 201);
   })
-  .put("/:id", zodValidator(updateSectionSchema), async (c) => {
-    const id = Number(c.req.param("id"));
+  .put("/:id", requireRole("controller"), zodValidator(updateSectionSchema), async (c) => {
+    const id = toId(c.req.param("id"));
     const data = c.req.valid("json");
     const db = c.get("db");
 
@@ -101,8 +116,8 @@ const router = hono()
 
     return c.json(section);
   })
-  .delete("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+  .delete("/:id", requireRole("controller"), async (c) => {
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
     // Check if section exists
@@ -121,9 +136,7 @@ const router = hono()
       return c.json({ error: "Section not found" }, 404);
     }
 
-    // TODO: You might want to check if section has any participants
-    // and handle that case appropriately (either prevent deletion or cascade delete)
-
+    // Rejected by a foreign key (409) while participants still belong to it.
     await db.delete(sections).where(eq(sections.id, id));
     return c.json({ success: true });
   });

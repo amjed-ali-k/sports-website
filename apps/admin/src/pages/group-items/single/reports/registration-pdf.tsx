@@ -25,7 +25,7 @@ export const GroupRegistrationReportPage = () => {
   const event = events?.find((event) => event.id === currentItem?.eventId);
 
   const { data: registrations = [] } = useQuery({
-    queryKey: ["group-registrations"],
+    queryKey: ["group-registrations", "all"],
     queryFn: () => apiClient.getGroupRegistrations(),
   });
 
@@ -125,7 +125,9 @@ const ReportRegistrationPdf = ({
               batch: string;
             }[];
             return (
-              <View style={tw("mb-8 px-4 mx-auto font-body text-sm")}>
+              <View
+                key={registration.registration.id}
+                style={tw("mb-8 px-4 mx-auto font-body text-sm")}>
                 <Text
                   style={tw(
                     "text-sm my-2 text-center font-semibold text-slate-900"
@@ -151,7 +153,7 @@ const ReportRegistrationPdf = ({
                   </View>
                 </View>
                 {participants.map((e) => (
-                  <View style={tw("flex flex-row w-full ")}>
+                  <View key={e.id} style={tw("flex flex-row w-full ")}>
                     {/* <View style={tw("px-1 border border-slate-200 w-[10%]")}>
                       <Text>{e.id}</Text>
                     </View> */}

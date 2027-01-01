@@ -1,14 +1,15 @@
 import { z } from "zod";
-import { events } from "@sports/database";
+import { events, groupItems, items } from "@sports/database";
 import { and, eq } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { hono, toId, zodValidator } from "../lib/api";
+import { requireRole } from "../middleware/auth";
 
  const singleCertTemplate = z
   .object({
     certificateElements: z.array(
       z.object({
         text: z.string().optional(),
-        styles: z.object({}).passthrough(),
+        styles: z.looseObject({}),
         variable: z.enum([
           "name",
           "eventName",
@@ -32,14 +33,18 @@ import { hono, zodValidator } from "../lib/api";
 
 const createEventSchema = z.object({
   name: z.string().min(1),
-  startDate: z.string().datetime(),
-  endDate: z.string().datetime(),
+  startDate: z.iso.datetime(),
+  endDate: z.iso.datetime(),
   description: z.string().nullish(),
   logo: z.string().nullish(),
   image: z.string().nullish(),
   maxRegistrationPerParticipant: z.number().int().min(1).default(3),
   issuer: z.string().nullish(),
   issuerDescription: z.string().nullish(),
+  eventStartTime: z.string().nullish(),
+  eventEndTime: z.string().nullish(),
+  registrationStartDate: z.string().nullish(),
+  registrationEndDate: z.string().nullish(),
   certificateTemplates: z
     .object({
       participation: singleCertTemplate,
@@ -51,7 +56,7 @@ const createEventSchema = z.object({
 });
 
 const router = hono()
-  .post("/", zodValidator(createEventSchema), async (c) => {
+  .post("/", requireRole("controller"), zodValidator(createEventSchema), async (c) => {
     const data = c.req.valid("json");
     const db = c.get("db");
     const organizationId = c.get("user").organizationId;
@@ -64,13 +69,26 @@ const router = hono()
   })
   .get("/", async (c) => {
     const db = c.get("db");
-    const allCategories = await db.select().from(events).all();
-    return c.json(allCategories);
+    const allEvents = await db
+      .select()
+      .from(events)
+      .where(eq(events.organizationId, c.get("user").organizationId))
+      .all();
+    return c.json(allEvents);
   })
   .get("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
-    const event = await db.select().from(events).where(eq(events.id, id)).get();
+    const event = await db
+      .select()
+      .from(events)
+      .where(
+        and(
+          eq(events.id, id),
+          eq(events.organizationId, c.get("user").organizationId)
+        )
+      )
+      .get();
 
     if (!event) {
       return c.json({ error: "Event not found" }, 404);
@@ -78,8 +96,8 @@ const router = hono()
 
     return c.json(event);
   })
-  .put("/:id", zodValidator(createEventSchema), async (c) => {
-    const id = Number(c.req.param("id"));
+  .put("/:id", requireRole("controller"), zodValidator(createEventSchema), async (c) => {
+    const id = toId(c.req.param("id"));
     const data = c.req.valid("json");
     const db = c.get("db");
 
@@ -108,8 +126,8 @@ const router = hono()
 
     return c.json(updatedEvent);
   })
-  .delete("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+  .delete("/:id", requireRole("controller"), async (c) => {
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
     // Check if event exists
@@ -128,8 +146,17 @@ const router = hono()
       return c.json({ error: "Event not found" }, 404);
     }
 
-    // TODO: You might want to check if event has any items
-    // and handle that case appropriately (either prevent deletion or cascade delete)
+    // Items are removed with their event, and with group items go their
+    // registrations and results. Don't lose those by accident.
+    const itemCount =
+      (await db.$count(items, eq(items.eventId, id))) +
+      (await db.$count(groupItems, eq(groupItems.eventId, id)));
+    if (itemCount > 0) {
+      return c.json(
+        { error: "This event still has items. Delete those first" },
+        409
+      );
+    }
 
     await db.delete(events).where(eq(events.id, id));
     return c.json({ success: true });

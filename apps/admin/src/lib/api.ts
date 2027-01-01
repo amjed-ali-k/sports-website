@@ -1,39 +1,57 @@
 import { hc } from "hono/client";
-import type { AppType } from "@sports/api";
-import {
-  Participant,
-  Item,
+import type {
+  AppType,
   EventType,
-  Result,
+  Item,
+  Participant,
   Registration,
+  Result,
 } from "@sports/api";
 
+export const TOKEN_KEY = "sports_admin_token";
+
+/** Dispatched on `window` when the API rejects the stored token. */
+export const UNAUTHORIZED_EVENT = "sports-admin:unauthorized";
+
+const getAuthHeaders = (): Record<string, string> => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+/**
+ * Rejects on any error status with the message the API sent, so that queries and
+ * mutations see a failure instead of treating the error body as data.
+ */
+const apiFetch: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  if (response.ok) return response;
+
+  const isSignedIn = new Headers(init?.headers).has("Authorization");
+  if (response.status === 401 && isSignedIn) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  const body = await response.json().catch(() => null);
+  throw new Error(
+    body?.error || body?.message || `Request failed (${response.status})`
+  );
+};
+
+/** Client for the endpoints that work without signing in. */
 export const bareApiClient = hc<AppType>(import.meta.env.VITE_API_URL, {
-  headers: {
-    "X-API-Key": import.meta.env.VITE_API_KEY!,
-  },
+  fetch: apiFetch,
 });
 
 class ApiClient {
-  private client: ReturnType<typeof hc<AppType>>;
+  private client = hc<AppType>(import.meta.env.VITE_API_URL, {
+    headers: getAuthHeaders,
+    fetch: apiFetch,
+  });
 
-  constructor() {
-    this.client = hc<AppType>(import.meta.env.VITE_API_URL, {
-      headers: this.getAuthHeaders,
-    });
+  async getMe() {
+    const response = await this.client.auth.me.$get();
+    return response.json();
   }
 
-  private getAuthHeaders(): Record<string, string> {
-    const token = localStorage.getItem("sports_admin_token");
-    return token
-      ? ({
-          Authorization: `Bearer ${token}`,
-          "X-API-Key": import.meta.env.VITE_API_KEY!,
-        } as const)
-      : ({
-          "X-API-Key": import.meta.env.VITE_API_KEY!,
-        } as const);
-  }
   // Participants
   async getParticipants() {
     const response = await this.client.api.participants.$get({});
@@ -50,7 +68,7 @@ class ApiClient {
   async createParticipant(
     data: Omit<
       Participant,
-      "id" | "organizationId" | "chestNo" | "createdAt" | "updatedAt"
+      "id" | "organizationId" | "createdAt" | "updatedAt"
     >
   ) {
     const response = await this.client.api.participants.$post({
@@ -188,7 +206,6 @@ class ApiClient {
   async updateRegistration(
     id: number,
     data: {
-      id: number;
       status: "registered" | "participated" | "not_participated";
     }
   ) {
@@ -421,12 +438,21 @@ class ApiClient {
   async createGroupResult(data: {
     groupRegistrationId: number;
     position: "first" | "second" | "third";
+    mark?: number | null;
   }) {
     const response = await this.client.api.groups.results.$post({
       json: data,
     });
     return response.json();
   }
+
+  async deleteGroupResult(id: number) {
+    const response = await this.client.api.groups.results[":id"].$delete({
+      param: { id: id.toString() },
+    });
+    return response.json();
+  }
+
   async deleteGroupRegistration(id: number) {
     const response = await this.client.api.groups.registrations[":id"].$delete({
       param: { id: id.toString() },
@@ -498,7 +524,11 @@ class ApiClient {
 
   async updateAdmin(
     id: number,
-    data: { role: "rep" | "manager" | "controller" | "super_admin" }
+    data: {
+      role: "rep" | "manager" | "controller" | "super_admin";
+      name?: string;
+      email?: string;
+    }
   ) {
     const response = await this.client.api.admins[":id"].$put({
       param: { id: id.toString() },
@@ -559,16 +589,13 @@ class ApiClient {
     return response.json();
   }
 
-  async uploadFile(data: FormData) {
-    for (const [key, value] of data.entries()) {
-      console.log(key, value);
-    }
-    const url = this.client.api.file["upload-image"].$url();
-    return await fetch(url, {
+  async uploadFile(data: FormData): Promise<{ url: string }> {
+    const response = await apiFetch(this.client.api.file["upload-image"].$url(), {
       method: "POST",
       body: data,
-      headers: this.getAuthHeaders(),
-    }).then((r) => r.json());
+      headers: getAuthHeaders(),
+    });
+    return response.json();
   }
 }
 

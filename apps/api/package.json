@@ -8,33 +8,33 @@
     "wrangler": "wrangler",
     "dev": "wrangler dev src/index.ts --port 8787",
     "deploy": "wrangler deploy src/index.ts",
-    "db:seed": "wrangler dev scripts/seed-db.ts",
-    "db:migrate": "wrangler d1 migrations apply gptc-pmna-sports-db",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "push:keys": "node scripts/push-keys.mjs",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:generate": "drizzle-kit generate",
     "db:drop": "drizzle-kit drop",
-    "db:push": "wrangler d1 migrations apply gptc-pmna-techfest-hope-25-db",
     "db:studio": "drizzle-kit studio",
     "build": "tsc",
     "generate:types": "tsc --emitDeclarationOnly --outDir dist"
   },
   "dependencies": {
-    "@sports/database": "*",
-    "bcryptjs": "^2.4.3",
-    "date-fns": "^4.1.0",
-    "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.36.4",
-    "hono": "^4.6.12",
-    "jsonwebtoken": "^9.0.2",
-    "uuid": "^11.0.3",
-    "zod": "^3.23.8"
+    "@sports/database": "workspace:*",
+    "bcryptjs": "^3.0.3",
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.8",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20241112.0",
-    "@libsql/client": "^0.14.0",
-    "@types/bcryptjs": "^2.4.6",
-    "@types/jsonwebtoken": "^9.0.7",
-    "drizzle-kit": "^0.28.1",
-    "tsx": "^4.19.2",
-    "wrangler": "^3.88.0"
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "miniflare": "^5.20261217.1",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

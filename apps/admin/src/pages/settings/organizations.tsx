@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
@@ -36,6 +37,7 @@ export default function OrganizationsEditForm() {
 
   const form = useForm<OrgFormData>({
     resolver: zodResolver(orgSchema),
+    defaultValues: { name: "", description: "" },
   });
 
   const updateSettings = useMutation({
@@ -43,21 +45,35 @@ export default function OrganizationsEditForm() {
       return apiClient.updateOrganization(data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["settings"] });
+      queryClient.invalidateQueries({ queryKey: ["organization"] });
       toast({
         title: "Settings updated",
         description: "Your settings have been updated successfully.",
       });
     },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
   });
 
-  const { isLoading } = useQuery({
-    queryKey: ["settings"],
-    queryFn: () =>
-      apiClient.getOrganization().then((res) => {
-        form.reset(res);
-      }),
+  const { data: organization, isLoading } = useQuery({
+    queryKey: ["organization"],
+    queryFn: () => apiClient.getOrganization(),
   });
+
+  const { reset } = form;
+  useEffect(() => {
+    if (organization && !("error" in organization)) {
+      reset({
+        name: organization.name,
+        description: organization.description ?? "",
+      });
+    }
+  }, [organization, reset]);
 
   function onSubmit(data: OrgFormData) {
     updateSettings.mutate(data);
@@ -67,7 +83,6 @@ export default function OrganizationsEditForm() {
     return <div>Loading...</div>;
   }
 
-  console.log(form.formState.errors);
   return (
     <div className="container mx-auto my-4">
       <Card>
@@ -89,7 +104,7 @@ export default function OrganizationsEditForm() {
                       <Input
                         disabled={isLoading}
                         placeholder="Govt Polytechnic college, Perinthalmanna"
-                        {...field}
+                        {...field} value={field.value ?? ""}
                       />
                     </FormControl>
                     <FormDescription>
@@ -110,11 +125,11 @@ export default function OrganizationsEditForm() {
                       <Input
                         disabled={isLoading}
                         placeholder="Your description here"
-                        {...field}
+                        {...field} value={field.value ?? ""}
                       />
                     </FormControl>
                     <FormDescription>
-                      This is public description of you organization.
+                      This is public description of your organization.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

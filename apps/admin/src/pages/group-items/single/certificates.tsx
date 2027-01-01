@@ -24,7 +24,7 @@ export function SingleGroupItemCertificatesPage() {
   const { itemId } = useParams();
 
   const { data: registrations = [], isLoading } = useQuery({
-    queryKey: ["group-registrations"],
+    queryKey: ["group-registrations", Number(itemId)],
     queryFn: () => apiClient.getGroupRegistration(Number(itemId)),
   });
   const { data: sections = [] } = useQuery({
@@ -62,6 +62,7 @@ export function SingleGroupItemCertificatesPage() {
         : null,
   });
   const pCerts = _pcerts ? ("error" in _pcerts ? [] : _pcerts) : [];
+  const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
 
   const { currentItem } = useGroupItem(itemId);
@@ -77,7 +78,10 @@ export function SingleGroupItemCertificatesPage() {
       // download all svgs in parallel and wait for them to finish
       const res = await Promise.all(
         links.map((link) => ({
-          blob: fetch(link.link).then((res) => res.blob()),
+          blob: fetch(link.link).then((res) => {
+            if (!res.ok) throw new Error(`Status ${res.status}`);
+            return res.blob();
+          }),
           ref: link.ref,
         }))
       );
@@ -94,7 +98,12 @@ export function SingleGroupItemCertificatesPage() {
           `certificates-${currentItem?.name}-${currentItem?.gender}.zip`
         );
       });
-    } catch (error) {}
+    } catch {
+      toast({
+        title: "Downloading the certificates failed. Try again!",
+        variant: "destructive",
+      });
+    }
     setDownloading(false);
   };
 
@@ -116,7 +125,10 @@ ${links
   })
   .join("\n")}
 `;
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).then(
+      () => toast({ title: "Copied" }),
+      () => toast({ title: "Copying failed", variant: "destructive" })
+    );
   };
   if (isLoading) return <div>Loading...</div>;
 
@@ -153,7 +165,7 @@ ${links
         <TableBody>
           {data?.map((data) => (
             <Row
-              key={data.registration.id}
+              key={`${data.registration.id}-${data.participant.id}`}
               {...data}
               pCert={pCerts.find((e) => e.ref === data.participant.id)}
             />
@@ -291,7 +303,11 @@ const Row = ({
       </TableCell>
       <TableCell>
         {!pCert ? (
-          <Button onClick={handleClick} size="sm">
+          <Button
+            onClick={handleClick}
+            size="sm"
+            disabled={pCertMutation.isPending}
+          >
             Generate
           </Button>
         ) : (
@@ -299,6 +315,7 @@ const Row = ({
             <Button asChild size="icon" variant="outline">
               <a
                 target="_blank"
+                rel="noreferrer"
                 href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg`}
               >
                 <Eye className="size-4" />
@@ -307,6 +324,7 @@ const Row = ({
             <Button asChild size="icon" variant="outline">
               <a
                 target="_blank"
+                rel="noreferrer"
                 href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg?bg=false`}
               >
                 <EyeClosed className="size-4" />
@@ -320,6 +338,7 @@ const Row = ({
           !rCert ? (
             <Button
               onClick={handleResultClick}
+              disabled={rCertMutation.isPending}
               size="sm"
               className="capitalize"
             >
@@ -330,6 +349,7 @@ const Row = ({
               <Button asChild size="icon" variant="outline">
                 <a
                   target="_blank"
+                rel="noreferrer"
                   href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg`}
                 >
                   <Eye className="size-4" />
@@ -338,6 +358,7 @@ const Row = ({
               <Button asChild size="icon" variant="outline">
                 <a
                   target="_blank"
+                rel="noreferrer"
                   href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg?bg=false`}
                 >
                   <EyeClosed className="size-4" />

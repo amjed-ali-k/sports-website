@@ -9,8 +9,8 @@ export const useRegistrations = () => {
   const { data: registrations = [], isLoading: registrationsLoading } =
     useQuery({
       queryKey: ["registrations-item", itemId],
-      queryFn: () =>
-        itemId ? apiClient.getRegistrationsForItem(itemId) : null,
+      queryFn: () => apiClient.getRegistrationsForItem(itemId!),
+      enabled: !!itemId,
     });
   const isLoading = currentItem?.isLoading || registrationsLoading;
 
