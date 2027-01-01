@@ -145,8 +145,11 @@ const ReportResultPdf = ({
               batch: string;
             }[];
             return (
-              <View style={tw(" px-4 w-full font-body text-sm")}>
-                <View style={tw("")}>
+              <View
+                key={result.result.id}
+                style={tw("px-4 w-full font-body text-sm")}
+              >
+                <View>
                   <Text
                     style={tw(
                       `text-sm text-center mt-1 font-medium ${
@@ -191,7 +194,7 @@ const ReportResultPdf = ({
                   </View>
                 </View>
                 {participants.map((e) => (
-                  <View style={tw("flex flex-row mx-auto ")}>
+                  <View key={e.id} style={tw("flex flex-row mx-auto ")}>
                     <View
                       style={tw(
                         `px-1 border capitalize font-bold border-slate-200 w-[10%] ${

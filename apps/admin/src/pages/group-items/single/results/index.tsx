@@ -30,8 +30,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { apiClient } from "@/lib/api";
+import { formatMark, parseMark } from "@/lib/mark";
+import { MarkInput } from "@/components/mark-input";
 import { EmptyState } from "@/components/empty-state";
-import { Award } from "lucide-react";
+import { Award, Trash } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useRole } from "@/lib/auth";
@@ -45,6 +47,7 @@ type ResultFormValues = z.infer<typeof resultSchema>;
 
 export function GroupItemResultsPage() {
   const [isOpen, setIsOpen] = useState(false);
+  const [mark, setMark] = useState("");
   const { itemId } = useParams();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -63,7 +66,7 @@ export function GroupItemResultsPage() {
   });
   const currentItem = items?.find((item) => item.id === Number(itemId));
   const { data: _registrations = [] } = useQuery({
-    queryKey: ["group-registrations"],
+    queryKey: ["group-registrations", Number(itemId)],
     queryFn: () => {
       if (!currentItem) return [];
       return apiClient.getGroupRegistration(currentItem.id);
@@ -79,14 +82,19 @@ export function GroupItemResultsPage() {
     enabled: !!currentItem,
   });
 
+  const markType = currentItem?.markType;
+  const markValue = mark.trim() && markType ? parseMark(mark, markType) : null;
+  const markIsInvalid = markValue === undefined;
+
   const mutation = useMutation({
     mutationFn: async (values: ResultFormValues) => {
       const res = await apiClient.createGroupResult({
         ...values,
         groupRegistrationId: Number(values.registrationId),
+        mark: markValue,
       });
       if ("error" in res) {
-        throw new Error("Failed to save result");
+        throw new Error(res.error);
       } else {
         return res;
       }
@@ -95,6 +103,7 @@ export function GroupItemResultsPage() {
       queryClient.invalidateQueries({ queryKey: ["group-results"] });
       setIsOpen(false);
       form.reset();
+      setMark("");
       toast({
         title: "Success",
         description: "Result added successfully",
@@ -120,8 +129,30 @@ export function GroupItemResultsPage() {
       });
       return;
     }
+    if (markIsInvalid) return;
     mutation.mutate(values);
   };
+
+  const isManager = useRole("manager");
+  const deletion = useMutation({
+    mutationFn: (id: number) => apiClient.deleteGroupResult(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["group-results"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+  const handleDelete = (id: number) => {
+    if (window.confirm("Delete this result?")) deletion.mutate(id);
+  };
+
+  const itemResults =
+    results?.filter(({ item }) => item.id === Number(itemId)) ?? [];
 
   const isLoading = itemsLoading;
   if (isLoading) return <div>Loading...</div>;
@@ -204,7 +235,7 @@ export function GroupItemResultsPage() {
                             onValueChange={(value) =>
                               field.onChange(parseInt(value))
                             }
-                            value={field.value?.toString()}
+                            value={field.value?.toString() ?? ""}
                           >
                             <SelectTrigger>
                               <SelectValue placeholder="Select participant" />
@@ -256,6 +287,13 @@ export function GroupItemResultsPage() {
                     }}
                   />
 
+                  <MarkInput
+                    type={markType}
+                    value={mark}
+                    onChange={setMark}
+                    invalid={markIsInvalid}
+                  />
+
                   <Button type="submit" className="w-full" disabled={mutation.isPending}>
                     Add Result
                   </Button>
@@ -273,6 +311,8 @@ export function GroupItemResultsPage() {
             <TableHead>Participant</TableHead>
             <TableHead>Section</TableHead>
             <TableHead>Points</TableHead>
+            {markType && <TableHead>Result</TableHead>}
+            {isManager && <TableHead>Action</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -281,24 +321,22 @@ export function GroupItemResultsPage() {
               {Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
                   <TableCell>
-                    <div className="h-4 w-16 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-16 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-32 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-32 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-24 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-24 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-12 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-12 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                 </TableRow>
               ))}
             </>
-          ) : results?.length ? (
-            results
-              ?.filter(({ item }) => item.id === Number(itemId))
-              .map(({ result, participants }) => {
+          ) : itemResults.length ? (
+            itemResults.map(({ result, participants }) => {
                 const users = JSON.parse(participants) as {
                   id: number;
                   name: string;
@@ -325,6 +363,21 @@ export function GroupItemResultsPage() {
                       }
                     </TableCell>
                     <TableCell>{result.points}</TableCell>
+                  {markType && (
+                    <TableCell>{formatMark(result.mark, markType)}</TableCell>
+                  )}
+                    {isManager && (
+                      <TableCell>
+                        <Button
+                          variant="destructive"
+                          aria-label="Delete result"
+                          onClick={() => handleDelete(result.id)}
+                          disabled={deletion.isPending}
+                        >
+                          <Trash className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })
@@ -334,7 +387,7 @@ export function GroupItemResultsPage() {
                 <EmptyState
                   icon={Award}
                   title="No results found"
-                  description="Get started by creating your first section."
+                  description="Results will be listed here once they are added."
                 />
               </TableCell>
             </TableRow>

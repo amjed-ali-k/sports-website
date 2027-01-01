@@ -29,12 +29,8 @@ import { CertificateInput, singleCertTemplate } from "@/components/certInput";
 const eventSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(1),
-  startDate: z.string().transform((value) => {
-    return new Date(value).toISOString();
-  }),
-  endDate: z.string().transform((value) => {
-    return new Date(value).toISOString();
-  }),
+  startDate: z.string().min(1, "Date is required"),
+  endDate: z.string().min(1, "Date is required"),
   description: z.string().optional(),
   eventStartTime: z.string().nullish(),
   eventEndTime: z.string().nullish(),
@@ -43,7 +39,7 @@ const eventSchema = z.object({
   registrationStartDate: z.string().nullish(),
   registrationEndDate: z.string().nullish(),
   image: z.string().nullish(),
-  maxRegistrationPerParticipant: z.number().int().min(1).default(3),
+  maxRegistrationPerParticipant: z.number().int().min(1),
   participationCertificate: z.string().optional(),
   participationBg: z.string().optional(),
   firstPrizeCertificate: z.string().optional(),
@@ -85,9 +81,10 @@ export default function EditEventsPage() {
 
   const editingEvent = events.find((event) => event.id === Number(eventId));
 
+  const { reset } = form;
   useEffect(() => {
     if (editingEvent)
-      form.reset({
+      reset({
         ...editingEvent,
         startDate: new Date(editingEvent.startDate).toISOString().split("T")[0],
         endDate: new Date(editingEvent.endDate).toISOString().split("T")[0],
@@ -116,7 +113,7 @@ export default function EditEventsPage() {
         issuer: editingEvent.issuer ?? "",
         issuerDescription: editingEvent.issuerDescription ?? "",
       });
-  }, [editingEvent]);
+  }, [editingEvent, reset]);
 
   const mutation = useMutation({
     mutationFn: async (values: EventFormValues) => {
@@ -154,22 +151,27 @@ export default function EditEventsPage() {
           values.participationBg;
       }
 
+      if (values.endDate < values.startDate) {
+        throw new Error("End date can't be before the start date");
+      }
+
       const res = await apiClient.updateEvent(editingEvent.id, {
         ...values,
+        startDate: new Date(values.startDate).toISOString(),
+        endDate: new Date(values.endDate).toISOString(),
         certificateTemplates: certificates,
       });
       if ("error" in res) {
-        throw new Error("Failed to save event");
+        throw new Error(res.error);
       } else {
         return res;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });
-      form.reset();
       toast({
         title: "Success",
-        description: `Item updated successfully`,
+        description: "Event updated successfully",
       });
     },
     onError: (error) => {
@@ -214,7 +216,7 @@ export default function EditEventsPage() {
                   <FormItem>
                     <FormLabel>Name</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -227,7 +229,7 @@ export default function EditEventsPage() {
                   <FormItem>
                     <FormLabel>Description</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -240,7 +242,7 @@ export default function EditEventsPage() {
                   <FormItem>
                     <FormLabel>Certificate Issuer</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -253,7 +255,7 @@ export default function EditEventsPage() {
                   <FormItem>
                     <FormLabel>Certificate Issuer Description</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} value={field.value ?? ""} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -269,7 +271,7 @@ export default function EditEventsPage() {
                       <FormControl>
                         <Input
                           type="number"
-                          {...field}
+                          {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                           onChange={(e) =>
                             field.onChange(parseInt(e.target.value))
                           }
@@ -286,7 +288,7 @@ export default function EditEventsPage() {
                     <FormItem>
                       <FormLabel>Start Date</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} value={field.value ?? ""} type="date" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -299,7 +301,7 @@ export default function EditEventsPage() {
                     <FormItem>
                       <FormLabel>End Date</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} value={field.value ?? ""} type="date" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -349,7 +351,11 @@ export default function EditEventsPage() {
                 bgName="thirdPrizeCertificateBg"
               />
 
-              <Button type="submit" className="w-full">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={mutation.isPending}
+              >
                 Update event
               </Button>
             </form>

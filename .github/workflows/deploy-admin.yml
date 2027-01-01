@@ -21,14 +21,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
       - name: Build UI Package
         run: bun run build --filter @sports/ui
       - name: Build Admin
         run: bun run build --filter @sports/admin
         env:
           VITE_API_URL: ${{ matrix.vite_api_url }}
-          VITE_CERTIFICATE_URL: https://certificates.gptcperinthalmanna.in
+          VITE_CERTIFICATE_URL: https://cert-gen.pages.dev
+          VITE_CERT_IMAGE_URL: https://cert-image.amjedmgm.workers.dev
         
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

@@ -1,21 +1,16 @@
-// The 'theme' object is your Tailwind theme config
+import { Font } from "@react-pdf/renderer";
+import { createTw } from "react-pdf-tailwind";
 
-import { Font } from '@react-pdf/renderer';
-import { createTw } from 'react-pdf-tailwind';
-
-export const tw = createTw({
-  theme: {
-    fontFamily: {
-      sans: ['Merriweather'],
-	  body: ['RobotoCondensed'],
-    },
-    extend: {
-      colors: {
-        custom: '#bada55',
-      },
-    },
+const pdfTw = createTw({
+  fontFamily: {
+    sans: ["Merriweather"],
+    body: ["RobotoCondensed"],
   },
 });
+
+/** Turns Tailwind classes into a react-pdf style. */
+export const tw = (classes: string) =>
+  pdfTw(classes.trim().replace(/\s+/g, " "));
 
 Font.register({
   family: 'Merriweather',

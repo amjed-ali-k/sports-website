@@ -1,45 +1,60 @@
-import { Context, Next } from "hono";
+import { admins } from "@sports/database";
+import { eq } from "drizzle-orm";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { verify } from "hono/jwt";
+import type { AppEnv } from "../lib/api";
+import { hasRole, type Role } from "../lib/roles";
 
-const PUBLIC_PATHS = ["/", "/auth/login", "/auth/setup"];
-
-export async function authMiddleware(c: Context, next: Next) {
-  // Skip auth for public paths
-  if (PUBLIC_PATHS.includes(c.req.path)) {
-    return next();
-  }
-
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
+/**
+ * Authenticates the bearer token. The admin is re-read from the database so that
+ * a removed or demoted admin loses access at once, not when the token expires.
+ */
+export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
+  const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
+  if (!token) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  const token = authHeader.split(" ")[1];
-  if (!token) {
-    throw new HTTPException(401, { message: "Invalid token" });
-  }
-
+  let id: unknown;
   try {
-    const payload = await verify(token, c.env.JWT_SECRET);
-
-    // Check token expiration
-    const now = Math.floor(Date.now() / 1000);
-    if (payload.exp && payload.exp < now) {
-      throw new HTTPException(401, { message: "Token expired" });
-    }
-
-    // Add user info to context for downstream handlers
-    c.set("user", {
-      id: payload.id,
-      email: payload.email,
-      name: payload.name,
-      role: payload.role,
-      organizationId: payload.organizationId,
-      avatar: payload.avatar
-    });
-    await next();
-  } catch (e) {
-    throw new HTTPException(401, { message: "Invalid token" });
+    // verify() also rejects expired tokens.
+    ({ id } = await verify(token, c.env.JWT_SECRET, "HS256"));
+  } catch {
+    throw new HTTPException(401, { message: "Invalid or expired token" });
   }
-}
+
+  const admin =
+    typeof id === "number"
+      ? await c
+          .get("db")
+          .select({
+            id: admins.id,
+            email: admins.email,
+            name: admins.name,
+            role: admins.role,
+            avatar: admins.avatar,
+            organizationId: admins.organizationId,
+          })
+          .from(admins)
+          .where(eq(admins.id, id))
+          .get()
+      : undefined;
+  if (!admin) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+
+  c.set("user", admin);
+  await next();
+});
+
+/** Rejects admins below the given role. Must run after `authMiddleware`. */
+export const requireRole = (required: Role) =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    if (!hasRole(c.get("user").role, required)) {
+      throw new HTTPException(403, {
+        message: "You don't have permission to perform this action",
+      });
+    }
+    await next();
+  });

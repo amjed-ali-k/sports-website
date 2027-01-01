@@ -109,8 +109,10 @@ const Row = ({ registration, participant }: RowProps) => {
   const { itemId } = useParams();
 
   const mutation = useMutation({
-    mutationFn: async (values: { id: number; status: any }) => {
-      const res = await apiClient.updateRegistration(values.id, values);
+    mutationFn: async (values: { id: number; status: RowProps["registration"]["status"] }) => {
+      const res = await apiClient.updateRegistration(values.id, {
+        status: values.status,
+      });
       if ("error" in res) throw Error(res.error);
       return res;
     },
@@ -118,6 +120,8 @@ const Row = ({ registration, participant }: RowProps) => {
       queryClient.setQueryData(["registrations-item", itemId], (e: any) =>
         updatorFun(e as RowProps[], updatedRes)
       );
+      // The same rows are cached for the reports and results pages.
+      queryClient.invalidateQueries({ queryKey: ["registrations"] });
     },
     onError: (error) => {
       toast({
@@ -130,19 +134,36 @@ const Row = ({ registration, participant }: RowProps) => {
 
   const handleStatusChange = (status: string) => {
     if (!status) return;
-    mutation.mutate({ id: registration.id, status });
+    mutation.mutate({
+      id: registration.id,
+      status: status as RowProps["registration"]["status"],
+    });
   };
   const isManager = useRole("manager");
 
-  const handleDelete = async () => {
-    const res = await apiClient.deleteRegistration(registration.id);
-
-    if ("success" in res)
+  const deletion = useMutation({
+    mutationFn: () => apiClient.deleteRegistration(registration.id),
+    onSuccess: () => {
       queryClient.setQueryData(
         ["registrations-item", itemId],
         (e: RowProps[]) =>
           e ? e.filter((r) => r.registration.id !== registration.id) : e
       );
+      queryClient.invalidateQueries({ queryKey: ["registrations"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDelete = () => {
+    if (window.confirm(`Remove ${participant.fullName} from this item?`)) {
+      deletion.mutate();
+    }
   };
 
   return (
@@ -202,8 +223,14 @@ const Row = ({ registration, participant }: RowProps) => {
       )}
       {isManager && (
         <TableCell>
-          <Button size="icon" variant="outline">
-            <Trash className="size-4" onClick={handleDelete} />
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Delete registration"
+            onClick={handleDelete}
+            disabled={deletion.isPending}
+          >
+            <Trash className="size-4" />
           </Button>
         </TableCell>
       )}

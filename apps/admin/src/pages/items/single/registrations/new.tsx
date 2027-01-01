@@ -21,7 +21,7 @@ import { apiClient } from "@/lib/api";
 import { useMemo } from "react";
 import { useIndividualItem } from "@/hooks/use-item";
 import { useRegistrations } from "@/hooks/use-registrations";
-import { sift } from "radash";
+
 import { useRole } from "@/lib/auth";
 
 const registrationSchema = z.object({
@@ -53,7 +53,7 @@ export function NewRegistrationPage() {
 
   const selectedItem = useIndividualItem(itemId);
 
-  const { data: participants = [], isLoading: participantsLoading } = useQuery({
+  const { data: participants, isLoading: participantsLoading } = useQuery({
     queryKey: ["participants"],
     queryFn: () => apiClient.getParticipants(),
   });
@@ -65,26 +65,30 @@ export function NewRegistrationPage() {
         participantIds: number[];
       }
     ) => {
-      const res = await Promise.all(
-        values.participantIds.map((participantId: number) => {
-          return apiClient.createRegistration({ ...values, participantId });
-        })
+      const results = await Promise.allSettled(
+        values.participantIds.map((participantId) =>
+          apiClient.createRegistration({
+            itemId: values.itemId,
+            participantId,
+          })
+        )
       );
-
-      const newData = sift(
-        res.map((e) => {
-          if ("error" in e) return;
-          return e;
-        })
-      );
-      return newData;
+      const failures = results.filter((r) => r.status === "rejected");
+      if (failures.length) {
+        const [{ reason }] = failures;
+        throw new Error(
+          `${failures.length} of ${results.length} registrations failed: ${reason.message}`
+        );
+      }
+    },
+    // Some may have been saved even when others failed.
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["registrations-item", itemId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["registrations"] });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["registrations-item", "registrations", itemId],
-      });
-
-      queryClient;
       toast({
         title: "Success",
         description: "Registration created successfully",
@@ -118,7 +122,6 @@ export function NewRegistrationPage() {
       });
       return;
     }
-    if(!mutation.isPending)
     mutation.mutate({
       ...values,
       participantIds: selectedParticipants,
@@ -127,27 +130,19 @@ export function NewRegistrationPage() {
 
   const isLoading = selectedItem?.isLoading || participantsLoading;
 
-  const filteredParticipants = participants?.filter(({ participant: p }) => {
-    if (!selectedItem) return true;
-    if (registrations?.find(({ participant }) => participant.id === p.id))
-      return false;
-    // Filter by gender if item is gender-specific
-    if (selectedItem.gender !== "any") {
-      return p.gender === selectedItem.gender;
-    }
-    return true;
-  });
-
+  const gender = selectedItem?.gender;
   const filteredAndSearchedParticipants = useMemo(() => {
-    return filteredParticipants?.filter(({ participant }) => {
-      const searchStr = searchQuery.toLowerCase();
-      return (
-        participant.fullName.toLowerCase().includes(searchStr) ||
-        participant.chestNo?.toString().includes(searchStr) ||
-        participant.batch.toString().includes(searchStr)
-      );
-    });
-  }, [filteredParticipants, searchQuery]);
+    const searchStr = searchQuery.trim().toLowerCase();
+    const registered = new Set(registrations?.map((r) => r.participant.id));
+    return participants?.filter(
+      ({ participant }) =>
+        !registered.has(participant.id) &&
+        (!gender || gender === "any" || participant.gender === gender) &&
+        (participant.fullName.toLowerCase().includes(searchStr) ||
+          participant.chestNo?.includes(searchStr) ||
+          participant.batch.toLowerCase().includes(searchStr))
+    );
+  }, [participants, registrations, gender, searchQuery]);
 
   const paginatedParticipants = useMemo(() => {
     const startIndex = (page - 1) * itemsPerPage;
@@ -191,7 +186,7 @@ export function NewRegistrationPage() {
                 </FormLabel>
                 <div className="lg:flex-row flex flex-col items-center gap-4">
                   <Input
-                    placeholder="Search by name, chest no, or semester..."
+                    placeholder="Search by name, chest no, or batch..."
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -210,7 +205,7 @@ export function NewRegistrationPage() {
                       key={participant.id}
                       className={`cursor-pointer transition-colors hover:bg-accent/50 ${
                         selectedParticipants.includes(participant.id)
-                          ? "border-primary/25 bg-gradient-to-br from-purple-200 to-orange-200"
+                          ? "border-primary/25 bg-linear-to-br from-purple-200 to-orange-200"
                           : ""
                       }`}
                       onClick={() => {

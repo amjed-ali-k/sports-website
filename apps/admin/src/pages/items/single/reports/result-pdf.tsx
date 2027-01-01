@@ -123,7 +123,7 @@ const ReportResultPdf = ({
               </View>
             </View>
             {results.map((result) => (
-              <View style={tw("flex flex-row w-full ")}>
+              <View key={result.result.id} style={tw("flex flex-row w-full ")}>
                 <View
                   style={tw(
                     "px-1 border capitalize font-bold border-slate-200 w-[10%]"

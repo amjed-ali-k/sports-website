@@ -1,118 +1,322 @@
-import { z } from "zod";
 import {
+  certificates,
   events,
   groupItems,
   groupRegistrations,
   groupResults,
   participants,
+  sections,
 } from "@sports/database";
-import { and, eq, sql } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  alertInBackground,
+  queueGroupResult,
+  queueStarted,
+} from "../lib/alerts";
+import {
+  hono,
+  markSchema,
+  programDetailsSchema,
+  toId,
+  zodValidator,
+  type AppEnv,
+} from "../lib/api";
+import { hasRole } from "../lib/roles";
+import { orgEventIds, orgGroupItemIds } from "../lib/scope";
+import { requireRole } from "../middleware/auth";
+
+type Db = AppEnv["Variables"]["db"];
+
+const genderSchema = z.enum(["male", "female", "any"]);
+const participantIdsSchema = z
+  .array(z.number().int())
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length, "Duplicate participants");
 
 const createGroupItemSchema = z.object({
-  name: z.string(),
-  pointsFirst: z.number(),
-  pointsSecond: z.number(),
-  pointsThird: z.number(),
-  minParticipants: z.number(),
-  maxParticipants: z.number(),
+  name: z.string().min(1),
+  pointsFirst: z.number().min(0),
+  pointsSecond: z.number().min(0),
+  pointsThird: z.number().min(0),
+  minParticipants: z.number().min(1),
+  maxParticipants: z.number().min(1),
   eventId: z.number(),
   iconName: z.string().nullish(),
-  gender: z.enum(["male", "female", "any"]),
+  gender: genderSchema,
+  ...programDetailsSchema.shape,
 });
 
-const updateGroupItemSchema = z.object({
-  name: z.string().optional(),
-  pointsFirst: z.number().optional(),
-  pointsSecond: z.number().optional(),
-  pointsThird: z.number().optional(),
-  minParticipants: z.number().optional(),
-  maxParticipants: z.number().optional(),
+const updateGroupItemSchema = createGroupItemSchema.partial().extend({
   canRegister: z.number().optional(),
-  eventId: z.number().optional(),
   status: z.enum(["scheduled", "on-going", "finished"]).optional(),
 });
 
 const createGroupRegistrationSchema = z.object({
   groupItemId: z.number(),
-  participantIds: z.array(z.number()),
+  participantIds: participantIdsSchema,
   name: z.string().nullish(),
   sectionId: z.number().optional(),
 });
 
-const updateGroupRegistrationSchema = z.object({
-  groupItemId: z.number().optional(),
-  participantIds: z.array(z.number()).optional(),
-  metaInfo: z.string().optional(),
-});
+const updateGroupRegistrationSchema = z
+  .object({
+    participantIds: participantIdsSchema.optional(),
+    name: z.string().nullish(),
+    sectionId: z.number().nullish(),
+  })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: "Nothing to update",
+  });
 
 const createGroupResultSchema = z.object({
   groupRegistrationId: z.number(),
   position: z.enum(["first", "second", "third"]),
+  mark: markSchema,
 });
+
+/** Members of a registration, as a JSON array of objects. */
+const participantsJson = sql<string>`json_group_array(json_object(
+  'id', ${participants.id},
+  'name', ${participants.fullName},
+  'chestNo', ${participants.chestNo},
+  'sectionId', ${participants.sectionId},
+  'sectionName', ${sections.name},
+  'batch', ${participants.batch}
+))`.as("participants");
+
+const isMember = sql`${participants.id} in (
+  select value from json_each(${groupRegistrations.participantIds})
+)`;
+
+const selectRegistrations = (db: Db, organizationId: number) => {
+  const query = db
+    .select({
+      registration: groupRegistrations,
+      item: groupItems,
+      participants: participantsJson,
+    })
+    .from(groupRegistrations)
+    .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
+    .innerJoin(participants, isMember)
+    .innerJoin(sections, eq(sections.id, participants.sectionId))
+    .groupBy(groupRegistrations.id)
+    .$dynamic();
+  const inOrg = inArray(groupItems.eventId, orgEventIds(db, organizationId));
+  return { query, inOrg };
+};
+
+const selectResults = (db: Db) =>
+  db
+    .select({
+      result: groupResults,
+      registration: groupRegistrations,
+      item: groupItems,
+      participants: participantsJson,
+    })
+    .from(groupResults)
+    .innerJoin(
+      groupRegistrations,
+      eq(groupRegistrations.id, groupResults.groupRegistrationId)
+    )
+    .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
+    .innerJoin(participants, isMember)
+    .innerJoin(sections, eq(sections.id, participants.sectionId))
+    .groupBy(groupResults.id)
+    .$dynamic();
+
+/** Reason the participants can't register as one group for the item, if any. */
+const checkParticipants = async (
+  db: Db,
+  organizationId: number,
+  item: typeof groupItems.$inferSelect,
+  participantIds: number[]
+) => {
+  const { minParticipants: min, maxParticipants: max } = item;
+  if (participantIds.length < min || participantIds.length > max) {
+    return `Number of participants must be between ${min} and ${max}`;
+  }
+
+  // Passed as one JSON parameter: D1 caps the number of bound parameters.
+  const members = await db
+    .select({ gender: participants.gender })
+    .from(participants)
+    .where(
+      and(
+        eq(participants.organizationId, organizationId),
+        sql`${participants.id} in (select value from json_each(${JSON.stringify(participantIds)}))`
+      )
+    )
+    .all();
+  if (members.length !== participantIds.length) {
+    return "Some participants were not found";
+  }
+  if (
+    item.gender !== "any" &&
+    members.some((member) => member.gender !== item.gender)
+  ) {
+    return `This item is for ${item.gender} only`;
+  }
+};
+
+const eventInOrg = (db: Db, organizationId: number, eventId: number) =>
+  db
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(eq(events.id, eventId), eq(events.organizationId, organizationId))
+    )
+    .get();
+
+const findRegistration = (db: Db, organizationId: number, id: number) =>
+  db
+    .select({ registration: groupRegistrations, item: groupItems })
+    .from(groupRegistrations)
+    .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
+    .where(
+      and(
+        eq(groupRegistrations.id, id),
+        inArray(groupItems.id, orgGroupItemIds(db, organizationId))
+      )
+    )
+    .get();
 
 export const groupsRouter = hono()
   // Group Items CRUD
-  .post("/items", zodValidator(createGroupItemSchema), async (c) => {
-    const data = c.req.valid("json");
-    const db = c.get("db");
-
-    const item = await db.insert(groupItems).values(data).returning().get();
-    return c.json(item, 201);
-  })
+  .post(
+    "/items",
+    requireRole("controller"),
+    zodValidator(createGroupItemSchema),
+    async (c) => {
+      const data = c.req.valid("json");
+      const db = c.get("db");
+      if (!(await eventInOrg(db, c.get("user").organizationId, data.eventId))) {
+        return c.json({ error: "Event not found" }, 404);
+      }
+      if (data.minParticipants > data.maxParticipants) {
+        return c.json(
+          { error: "Minimum participants can't exceed the maximum" },
+          400
+        );
+      }
+      const item = await db.insert(groupItems).values(data).returning().get();
+      return c.json(item, 201);
+    }
+  )
   .get("/items", async (c) => {
     const db = c.get("db");
-    const items = await db.select().from(groupItems).all();
+    const items = await db
+      .select()
+      .from(groupItems)
+      .where(
+        inArray(
+          groupItems.eventId,
+          orgEventIds(db, c.get("user").organizationId)
+        )
+      )
+      .all();
     return c.json(items);
   })
   .get("/items/:id", async (c) => {
-    const id = Number(c.req.param("id"));
     const db = c.get("db");
-
     const item = await db
       .select()
       .from(groupItems)
-      .where(eq(groupItems.id, id))
+      .where(
+        and(
+          eq(groupItems.id, toId(c.req.param("id"))),
+          inArray(
+            groupItems.eventId,
+            orgEventIds(db, c.get("user").organizationId)
+          )
+        )
+      )
       .get();
-
-    if (!item) {
-      return c.json({ error: "Group item not found" }, 404);
-    }
-
+    if (!item) return c.json({ error: "Group item not found" }, 404);
     return c.json(item);
   })
-  .put("/items/:id", zodValidator(updateGroupItemSchema), async (c) => {
-    const db = c.get("db");
-    const id = Number(c.req.param("id"));
-    const data = c.req.valid("json");
+  .put(
+    "/items/:id",
+    requireRole("manager"),
+    zodValidator(updateGroupItemSchema),
+    async (c) => {
+      const db = c.get("db");
+      const id = toId(c.req.param("id"));
+      const data = c.req.valid("json");
+      const { organizationId } = c.get("user");
 
-    const item = await db
-      .update(groupItems)
-      .set(data)
-      .where(eq(groupItems.id, id))
-      .returning()
-      .get();
+      if (
+        data.eventId &&
+        !(await eventInOrg(db, organizationId, data.eventId))
+      ) {
+        return c.json({ error: "Event not found" }, 404);
+      }
 
-    if (!item) {
-      return c.json({ error: "Group item not found" }, 404);
+      const inOrg = and(
+        eq(groupItems.id, id),
+        inArray(groupItems.eventId, orgEventIds(db, organizationId))
+      );
+      const existing = await db.select().from(groupItems).where(inOrg).get();
+      if (!existing) return c.json({ error: "Group item not found" }, 404);
+
+      const merged = { ...existing, ...data };
+      if (merged.minParticipants > merged.maxParticipants) {
+        return c.json(
+          { error: "Minimum participants can't exceed the maximum" },
+          400
+        );
+      }
+
+      const item = await db
+        .update(groupItems)
+        .set({
+          ...data,
+          // A new time deserves a new reminder.
+          ...(data.startsAt !== undefined &&
+            data.startsAt !== existing.startsAt && { reminderSentAt: null }),
+        })
+        .where(inOrg)
+        .returning()
+        .get();
+      if (item.status === "on-going" && existing.status !== "on-going") {
+        await alertInBackground(c, (db) => queueStarted(db, "group-item", item));
+      }
+      return c.json(item);
     }
-
-    return c.json(item);
-  })
-  .delete("/items/:id", async (c) => {
+  )
+  .delete("/items/:id", requireRole("controller"), async (c) => {
     const db = c.get("db");
-    const id = Number(c.req.param("id"));
-
+    const id = toId(c.req.param("id"));
     const item = await db
-      .delete(groupItems)
-      .where(eq(groupItems.id, id))
-      .returning()
+      .select()
+      .from(groupItems)
+      .where(
+        and(
+          eq(groupItems.id, id),
+          inArray(
+            groupItems.eventId,
+            orgEventIds(db, c.get("user").organizationId)
+          )
+        )
+      )
       .get();
+    if (!item) return c.json({ error: "Group item not found" }, 404);
 
-    if (!item) {
-      return c.json({ error: "Group item not found" }, 404);
-    }
-
+    await db.batch([
+      db.delete(groupResults).where(eq(groupResults.groupItemId, id)),
+      db
+        .delete(groupRegistrations)
+        .where(eq(groupRegistrations.groupItemId, id)),
+      db
+        .delete(certificates)
+        .where(
+          and(
+            eq(certificates.itemtype, "group-item"),
+            eq(certificates.itemId, id)
+          )
+        ),
+      db.delete(groupItems).where(eq(groupItems.id, id)),
+    ]);
     return c.json(item);
   })
 
@@ -123,368 +327,233 @@ export const groupsRouter = hono()
     async (c) => {
       const data = c.req.valid("json");
       const db = c.get("db");
+      const { organizationId, role } = c.get("user");
 
-      // Check if group item exists and get participant limits
-      const res = await db
+      const groupItem = await db
         .select()
         .from(groupItems)
         .where(
           and(
-            eq(events.organizationId, c.get("user").organizationId),
-            eq(groupItems.id, data.groupItemId)
+            eq(groupItems.id, data.groupItemId),
+            inArray(groupItems.eventId, orgEventIds(db, organizationId))
           )
         )
-        .leftJoin(events, eq(groupItems.eventId, events.id))
         .get();
-
-      if (!res || !res.group_items) {
-        return c.json({ error: "Group item not found" }, 404);
+      if (!groupItem) return c.json({ error: "Group item not found" }, 404);
+      if (!groupItem.canRegister && !hasRole(role, "controller")) {
+        return c.json({ error: "Registration is closed for this item" }, 403);
       }
 
-      const groupItem = res.group_items;
+      const problem = await checkParticipants(
+        db,
+        organizationId,
+        groupItem,
+        data.participantIds
+      );
+      if (problem) return c.json({ error: problem }, 400);
 
-      // Validate participant count
-      if (
-        data.participantIds.length < groupItem.minParticipants ||
-        data.participantIds.length > groupItem.maxParticipants
-      ) {
-        return c.json(
-          {
-            error: `Number of participants must be between ${groupItem.minParticipants} and ${groupItem.maxParticipants}`,
-          },
-          400
-        );
-      }
-
-      // Create group registration with participant IDs
       const registration = await db
         .insert(groupRegistrations)
-        .values({
-          groupItemId: data.groupItemId,
-          participantIds: JSON.stringify(data.participantIds),
-          name: data.name,
-          sectionId: data.sectionId,
-        })
+        .values({ ...data, participantIds: JSON.stringify(data.participantIds) })
         .returning()
         .get();
-
-      // Return registration with participants
-      const fullRegistration = await db
-        .select({
-          registration: groupRegistrations,
-          item: groupItems,
-          participants: sql<
-            { id: number; name: string }[]
-          >`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName}
-        ))`.as("participants"),
-        })
-        .from(groupRegistrations)
-        .innerJoin(
-          groupItems,
-          eq(groupItems.id, groupRegistrations.groupItemId)
-        )
-        .innerJoin(
-          participants,
-          sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-        )
-        .where(eq(groupRegistrations.id, registration.id))
-        .groupBy(groupRegistrations.id)
-        .get();
-
-      return c.json(fullRegistration, 201);
+      return c.json(registration, 201);
     }
   )
   .get("/registrations", async (c) => {
-    const db = c.get("db");
-
-    const registrations = await db
-      .select({
-        registration: groupRegistrations,
-        item: groupItems,
-        participants: sql<string>`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName},
-          'chestNo', ${participants.chestNo},
-          'sectionId', ${participants.sectionId},
-           'batch', ${participants.batch}
-        ))`.as("participants"),
-      })
-      .from(groupRegistrations)
-      .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
-      .innerJoin(
-        participants,
-        sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-      )
-      .groupBy(groupRegistrations.id)
-      .all();
-
-    return c.json(registrations);
+    const { query, inOrg } = selectRegistrations(
+      c.get("db"),
+      c.get("user").organizationId
+    );
+    return c.json(await query.where(inOrg).all());
   })
+  // Note: `id` is the group item's id, not a registration's.
   .get("/registrations/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    const db = c.get("db");
-
-    const registration = await db
-      .select({
-        registration: groupRegistrations,
-        item: groupItems,
-        participants: sql<string>`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName},
-          'chestNo', ${participants.chestNo},
-          'sectionId', ${participants.sectionId},
-          'batch', ${participants.batch}
-        ))`.as("participants"),
-      })
-      .from(groupRegistrations)
-      .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
-      .innerJoin(
-        participants,
-        sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-      )
-      .where(eq(groupRegistrations.groupItemId, id))
-      .groupBy(groupRegistrations.id)
-      .all();
-
-    if (!registration) {
-      return c.json({ error: "Group registration not found" }, 404);
-    }
-
-    return c.json(registration);
+    const { query, inOrg } = selectRegistrations(
+      c.get("db"),
+      c.get("user").organizationId
+    );
+    const itemId = toId(c.req.param("id"));
+    return c.json(
+      await query
+        .where(and(inOrg, eq(groupRegistrations.groupItemId, itemId)))
+        .all()
+    );
   })
   .put(
     "/registrations/:id",
+    requireRole("manager"),
     zodValidator(updateGroupRegistrationSchema),
     async (c) => {
-      const id = Number(c.req.param("id"));
-      const data = c.req.valid("json");
+      const id = toId(c.req.param("id"));
+      const { participantIds, ...data } = c.req.valid("json");
       const db = c.get("db");
-      const organizationId = c.get("user").organizationId;
+      const { organizationId } = c.get("user");
 
-      // If updating group item or participants, validate the new values
-      if (data.groupItemId || data.participantIds) {
-        // Get the group item to check participant limits
-        const groupItem = await db
-          .select()
-          .from(groupItems)
-          .where(
-            and(
-              eq(events.organizationId, organizationId),
-              eq(groupItems.id, data.groupItemId || 0)
-            )
-          )
-          .leftJoin(events, eq(groupItems.eventId, events.id))
-          .get();
-
-        if (data.groupItemId && (!groupItem || !groupItem.group_items)) {
-          return c.json({ error: "Group item not found" }, 404);
-        }
-
-        // If updating participants, validate the count
-        if (data.participantIds && groupItem && groupItem.group_items) {
-          if (
-            data.participantIds.length <
-              groupItem.group_items.minParticipants ||
-            data.participantIds.length > groupItem.group_items.maxParticipants
-          ) {
-            return c.json(
-              {
-                error: `Number of participants must be between ${groupItem.group_items.minParticipants} and ${groupItem.group_items.maxParticipants}`,
-              },
-              400
-            );
-          }
-        }
+      const existing = await findRegistration(db, organizationId, id);
+      if (!existing) {
+        return c.json({ error: "Group registration not found" }, 404);
       }
 
-      // Update the registration
-      const updateData: any = { ...data };
-      if (data.participantIds) {
-        updateData.participantIds = JSON.stringify(data.participantIds);
+      if (participantIds) {
+        const problem = await checkParticipants(
+          db,
+          organizationId,
+          existing.item,
+          participantIds
+        );
+        if (problem) return c.json({ error: problem }, 400);
       }
 
       const registration = await db
         .update(groupRegistrations)
-        .set(updateData)
+        .set({
+          ...data,
+          participantIds: participantIds && JSON.stringify(participantIds),
+        })
         .where(eq(groupRegistrations.id, id))
         .returning()
         .get();
-
-      if (!registration) {
-        return c.json({ error: "Group registration not found" }, 404);
-      }
-
-      // Return the updated registration with full details
-      const updatedRegistration = await db
-        .select({
-          registration: groupRegistrations,
-          item: groupItems,
-          participants: sql<string>`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName}
-        ))`.as("participants"),
-        })
-        .from(groupRegistrations)
-        .innerJoin(
-          groupItems,
-          eq(groupItems.id, groupRegistrations.groupItemId)
-        )
-        .innerJoin(
-          participants,
-          sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-        )
-        .where(eq(groupRegistrations.id, id))
-        .groupBy(groupRegistrations.id)
-        .get();
-
-      return c.json(updatedRegistration);
+      return c.json(registration);
     }
   )
-  .delete("/registrations/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+  .delete("/registrations/:id", requireRole("manager"), async (c) => {
+    const id = toId(c.req.param("id"));
     const db = c.get("db");
 
-    const registration = await db
-      .delete(groupRegistrations)
-      .where(eq(groupRegistrations.id, id))
-      .returning()
-      .get();
-
-    if (!registration) {
+    const existing = await findRegistration(
+      db,
+      c.get("user").organizationId,
+      id
+    );
+    if (!existing) {
       return c.json({ error: "Group registration not found" }, 404);
     }
+    if (await db.$count(groupResults, eq(groupResults.groupRegistrationId, id))) {
+      return c.json(
+        { error: "This group has a result. Delete the result first" },
+        409
+      );
+    }
 
-    return c.json(registration);
+    await db.delete(groupRegistrations).where(eq(groupRegistrations.id, id));
+    return c.json(existing.registration);
   })
 
   // Group Results
-  .post("/results", zodValidator(createGroupResultSchema), async (c) => {
-    const data = c.req.valid("json");
-    const db = c.get("db");
+  .post(
+    "/results",
+    requireRole("controller"),
+    zodValidator(createGroupResultSchema),
+    async (c) => {
+      const { groupRegistrationId, position, mark } = c.req.valid("json");
+      const db = c.get("db");
 
-    // Check if registration exists
-    const registration = await db
+      const existing = await findRegistration(
+        db,
+        c.get("user").organizationId,
+        groupRegistrationId
+      );
+      if (!existing) {
+        return c.json({ error: "Group registration not found" }, 404);
+      }
+      if (
+        await db.$count(
+          groupResults,
+          eq(groupResults.groupRegistrationId, groupRegistrationId)
+        )
+      ) {
+        return c.json({ error: "This group already has a result" }, 400);
+      }
+
+      const { item } = existing;
+      const points = {
+        first: item.pointsFirst,
+        second: item.pointsSecond,
+        third: item.pointsThird,
+      }[position];
+
+      const result = await db
+        .insert(groupResults)
+        .values({
+          groupRegistrationId,
+          position,
+          points,
+          mark,
+          groupItemId: item.id,
+        })
+        .returning()
+        .get();
+      await alertInBackground(c, (db) => queueGroupResult(db, result));
+      return c.json(result, 201);
+    }
+  )
+  .get("/results", async (c) => {
+    const db = c.get("db");
+    const results = await selectResults(db)
+      .where(
+        inArray(
+          groupItems.eventId,
+          orgEventIds(db, c.get("user").organizationId)
+        )
+      )
+      .all();
+    return c.json(results);
+  })
+  .delete("/results/:id", requireRole("manager"), async (c) => {
+    const db = c.get("db");
+    const result = await db
       .select({
-        registration: groupRegistrations,
-        item: groupItems,
+        id: groupResults.id,
+        itemId: groupResults.groupItemId,
+        position: groupResults.position,
+        members: groupRegistrations.participantIds,
       })
-      .from(groupRegistrations)
-      .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
+      .from(groupResults)
       .innerJoin(
-        events,
-        eq(events.organizationId, c.get("user").organizationId)
+        groupRegistrations,
+        eq(groupRegistrations.id, groupResults.groupRegistrationId)
       )
       .where(
         and(
-          eq(groupRegistrations.id, data.groupRegistrationId),
-          eq(groupItems.eventId, events.id)
+          eq(groupResults.id, toId(c.req.param("id"))),
+          inArray(
+            groupResults.groupItemId,
+            orgGroupItemIds(db, c.get("user").organizationId)
+          )
         )
       )
       .get();
+    if (!result) return c.json({ error: "Group result not found" }, 404);
 
-    if (!registration) {
-      return c.json({ error: "Group registration not found" }, 404);
-    }
-
-    // Calculate points based on position
-    const points =
-      data.position === "first"
-        ? registration.item.pointsFirst
-        : data.position === "second"
-          ? registration.item.pointsSecond
-          : registration.item.pointsThird;
-
-    // Create result
-    const result = await db
-      .insert(groupResults)
-      .values({
-        groupRegistrationId: data.groupRegistrationId,
-        position: data.position,
-        points,
-        groupItemId: registration.item.id,
-      })
-      .returning()
-      .get();
-
-    return c.json(result, 201);
-  })
-  .get("/results", async (c) => {
-    const db = c.get("db");
-
-    const results = await db
-      .select({
-        result: groupResults,
-        registration: groupRegistrations,
-        item: groupItems,
-        participants: sql<string>`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName},
-          'chestNo', ${participants.chestNo},
-          'sectionId', ${participants.sectionId}
-        ))`.as("participants"),
-      })
-      .from(groupResults)
-      .innerJoin(
-        groupRegistrations,
-        eq(groupRegistrations.id, groupResults.groupRegistrationId)
-      )
-      .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
-      .innerJoin(
-        participants,
-        sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-      )
-      .groupBy(groupResults.id)
-      .all();
-
-    return c.json(results);
+    // The members' prize certificates are no longer true.
+    await db.batch([
+      db
+        .delete(certificates)
+        .where(
+          and(
+            eq(certificates.itemtype, "group-item"),
+            eq(certificates.type, result.position),
+            eq(certificates.itemId, result.itemId),
+            sql`${certificates.ref} in (select value from json_each(${result.members}))`
+          )
+        ),
+      db.delete(groupResults).where(eq(groupResults.id, result.id)),
+    ]);
+    return c.json({ success: true });
   })
   .get("/results/section/:sectionId", async (c) => {
-    const sectionId = c.req.param("sectionId");
     const db = c.get("db");
-
-    const results = await db
-      .select({
-        item: groupItems,
-        registration: groupRegistrations,
-        result: groupResults,
-        participants: sql<any>`json_group_array(json_object(
-          'id', ${participants.id},
-          'name', ${participants.fullName}
-        ))`.as("participants"),
-      })
-      .from(groupResults)
-      .innerJoin(
-        groupRegistrations,
-        eq(groupRegistrations.id, groupResults.groupRegistrationId)
+    const results = await selectResults(db)
+      .where(
+        and(
+          eq(participants.sectionId, toId(c.req.param("sectionId"))),
+          inArray(
+            groupItems.eventId,
+            orgEventIds(db, c.get("user").organizationId)
+          )
+        )
       )
-      .innerJoin(groupItems, eq(groupItems.id, groupRegistrations.groupItemId))
-      .innerJoin(
-        participants,
-        sql`${participants.id} IN (
-          SELECT value 
-          FROM json_each(${groupRegistrations.participantIds})
-        )`
-      )
-      .where(eq(participants.sectionId, Number(sectionId)))
-      .groupBy(groupResults.id)
       .all();
-
     return c.json(results);
   });

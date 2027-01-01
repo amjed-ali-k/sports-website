@@ -1,179 +1,194 @@
+import {
+  groupRegistrations,
+  participants,
+  pushFollows,
+  registrations,
+  sections,
+} from "@sports/database";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { participants, sections } from "@sports/database";
-import { and, desc, eq } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
+import { requireRole } from "../middleware/auth";
 
-const createParticipantSchema = z.object({
-  fullName: z.string().min(1),
+type Db = AppEnv["Variables"]["db"];
+
+// Forms submit "" for a blank field. Store null instead: `no` is unique, so a
+// second participant with "" would otherwise be rejected.
+const optionalText = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((value) => value || null);
+
+const participantSchema = z.object({
+  fullName: z.string().trim().min(1),
   sectionId: z.number(),
-  batch: z.string().min(1),
+  batch: z.string().trim().min(1),
   gender: z.enum(["male", "female"]),
-  avatar: z.string().optional().nullable(),
-  no: z.string().nullish(),
-  chestNo: z.string().nullish(),
+  avatar: optionalText,
+  no: optionalText,
+  chestNo: optionalText,
 });
 
-const updateParticipantSchema = z.object({
-  fullName: z.string().min(1),
-  sectionId: z.number(),
-  batch: z.string().min(1),
-  gender: z.enum(["male", "female"]),
-  avatar: z.string().optional().nullable(),
-  no: z.string().nullish(),
-  chestNo: z.string().nullish(),
-});
+const findSection = (db: Db, id: number, organizationId: number) =>
+  db
+    .select({ id: sections.id })
+    .from(sections)
+    .where(
+      and(eq(sections.id, id), eq(sections.organizationId, organizationId))
+    )
+    .get();
+
+/**
+ * Next free chest number: continues the section's own range, or the overall
+ * range for the first participant of a section. Chest numbers are text, so they
+ * are compared as numbers here ("99" sorts after "100" in SQL).
+ */
+const nextChestNo = async (
+  db: Db,
+  organizationId: number,
+  sectionId: number
+) => {
+  const rows = await db
+    .select({
+      chestNo: participants.chestNo,
+      sectionId: participants.sectionId,
+    })
+    .from(participants)
+    .where(eq(participants.organizationId, organizationId))
+    .all();
+
+  const numbered = rows
+    .filter((row) => /^\d+$/.test(row.chestNo ?? ""))
+    .map((row) => ({ no: Number(row.chestNo), sectionId: row.sectionId }));
+  const ownRange = numbered.filter((row) => row.sectionId === sectionId);
+  const taken = new Set(numbered.map((row) => row.no));
+
+  let next =
+    (ownRange.length ? ownRange : numbered).reduce(
+      (max, row) => Math.max(max, row.no),
+      0
+    ) + 1;
+  while (taken.has(next)) next++;
+  return next.toString();
+};
+
+const withSection = {
+  participant: participants,
+  section: { id: sections.id, name: sections.name },
+};
 
 const router = hono()
-  .post("/", zodValidator(createParticipantSchema), async (c) => {
+  .post("/", zodValidator(participantSchema), async (c) => {
     const data = c.req.valid("json");
     const db = c.get("db");
-    const organizationId = c.get("user").organizationId;
+    const { organizationId } = c.get("user");
 
-    // Check if section exists
-    const section = await db
-      .select()
-      .from(sections)
-      .where(eq(sections.id, data.sectionId))
-      .get();
-
-    if (!section) {
+    if (!(await findSection(db, data.sectionId, organizationId))) {
       return c.json({ error: "Section not found" }, 404);
     }
-
-    // Generate chest number (you might want to implement your own logic)
-    const latestParticipant = data.chestNo
-      ? null
-      : await db
-          .select()
-          .from(participants)
-          .where(eq(participants.sectionId, data.sectionId))
-          .orderBy(desc(participants.chestNo))
-          .get();
-
-    const chestNo =
-      latestParticipant && latestParticipant.chestNo
-        ? Number(latestParticipant.chestNo) + 1
-        : null;
 
     const participant = await db
       .insert(participants)
       .values({
         ...data,
         organizationId,
-        chestNo: data.chestNo ?? chestNo?.toString(),
+        chestNo:
+          data.chestNo ??
+          (await nextChestNo(db, organizationId, data.sectionId)),
       })
       .returning()
       .get();
-
     return c.json(participant, 201);
   })
   .get("/", async (c) => {
-    const db = c.get("db");
-
-    const allParticipants = await db
-      .select({
-        participant: participants,
-        section: {
-          id: sections.id,
-          name: sections.name,
-        },
-      })
+    const allParticipants = await c
+      .get("db")
+      .select(withSection)
       .from(participants)
       .innerJoin(sections, eq(participants.sectionId, sections.id))
+      .where(eq(participants.organizationId, c.get("user").organizationId))
       .all();
-
     return c.json(allParticipants);
   })
   .get("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    const db = c.get("db");
-
-    const participant = await db
-      .select({
-        participant: participants,
-        section: {
-          id: sections.id,
-          name: sections.name,
-        },
-      })
+    const participant = await c
+      .get("db")
+      .select(withSection)
       .from(participants)
-      .where(eq(participants.id, id))
       .innerJoin(sections, eq(participants.sectionId, sections.id))
-      .get();
-
-    if (!participant) {
-      return c.json({ error: "Participant not found" }, 404);
-    }
-
-    return c.json(participant);
-  })
-  .put("/:id", zodValidator(updateParticipantSchema), async (c) => {
-    const id = Number(c.req.param("id"));
-    const data = c.req.valid("json");
-    const db = c.get("db");
-    const user = c.get("user");
-
-    // Check if participant exists
-    const existingParticipant = await db
-      .select()
-      .from(participants)
       .where(
         and(
-          eq(participants.id, id),
-          eq(participants.organizationId, user.organizationId)
+          eq(participants.id, toId(c.req.param("id"))),
+          eq(participants.organizationId, c.get("user").organizationId)
         )
       )
       .get();
+    if (!participant) return c.json({ error: "Participant not found" }, 404);
+    return c.json(participant);
+  })
+  .put("/:id", zodValidator(participantSchema), async (c) => {
+    const id = toId(c.req.param("id"));
+    const data = c.req.valid("json");
+    const db = c.get("db");
+    const { organizationId } = c.get("user");
 
-    if (!existingParticipant) {
-      return c.json({ error: "Participant not found" }, 404);
-    }
-
-    // Check if section exists
-    const section = await db
-      .select()
-      .from(sections)
-      .where(eq(sections.id, data.sectionId))
-      .get();
-
-    if (!section) {
+    if (!(await findSection(db, data.sectionId, organizationId))) {
       return c.json({ error: "Section not found" }, 404);
     }
 
     const updatedParticipant = await db
       .update(participants)
       .set(data)
-      .where(eq(participants.id, id))
-      .returning()
-      .get();
-
-    return c.json(updatedParticipant);
-  })
-  .delete("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    const db = c.get("db");
-    const user = c.get("user");
-
-    // Check if participant exists
-    const existingParticipant = await db
-      .select()
-      .from(participants)
       .where(
         and(
           eq(participants.id, id),
-          eq(participants.organizationId, user.organizationId)
+          eq(participants.organizationId, organizationId)
         )
       )
+      .returning()
       .get();
-
-    if (!existingParticipant) {
+    if (!updatedParticipant) {
       return c.json({ error: "Participant not found" }, 404);
     }
+    return c.json(updatedParticipant);
+  })
+  .delete("/:id", requireRole("manager"), async (c) => {
+    const id = toId(c.req.param("id"));
+    const db = c.get("db");
 
-    // TODO: You might want to check if participant has any registrations
-    // and handle that case appropriately (either prevent deletion or cascade delete)
+    // Group members are kept in a JSON column that no foreign key protects.
+    const [individual, group] = await Promise.all([
+      db.$count(registrations, eq(registrations.participantId, id)),
+      db.$count(
+        groupRegistrations,
+        sql`exists (select 1 from json_each(${groupRegistrations.participantIds}) where value = ${id})`
+      ),
+    ]);
+    if (individual + group > 0) {
+      return c.json(
+        { error: "Participant is registered for items. Remove those first" },
+        409
+      );
+    }
 
-    await db.delete(participants).where(eq(participants.id, id));
+    const deleted = await db
+      .delete(participants)
+      .where(
+        and(
+          eq(participants.id, id),
+          eq(participants.organizationId, c.get("user").organizationId)
+        )
+      )
+      .returning({ id: participants.id })
+      .get();
+    if (!deleted) return c.json({ error: "Participant not found" }, 404);
+    // SQLite reuses freed ids, so a later participant would inherit followers.
+    await db
+      .delete(pushFollows)
+      .where(
+        and(eq(pushFollows.subject, "participant"), eq(pushFollows.subjectId, id))
+      );
     return c.json({ success: true });
   });
 

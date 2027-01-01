@@ -1,19 +1,21 @@
 import { admins, organizations } from "@sports/database";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, getTableColumns, ne } from "drizzle-orm";
 import { hono, zodValidator } from "../lib/api";
+import { requireRole } from "../middleware/auth";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 
 const updateProfileSchema = z.object({
     fullName: z.string().min(1),
-    email: z.string().email(),
+    email: z.email(),
     description: z.string().nullish(),
     avatar: z.string().nullish(),
   });
   
   const updatePasswordSchema = z.object({
-    currentPassword: z.string().min(6),
-    newPassword: z.string().min(6),
+    currentPassword: z.string().min(1),
+    // Same minimum as when an admin is created.
+    newPassword: z.string().min(8),
   });
 
 const updateOrganizationSchema = z.object({
@@ -21,6 +23,9 @@ const updateOrganizationSchema = z.object({
     description: z.string().nullish(),
   });
   
+// The password hash must never leave the server.
+const { password: _, ...publicColumns } = getTableColumns(admins);
+
 const router = hono().put("/profile", zodValidator(updateProfileSchema), async (c) => {
     const data = c.req.valid("json");
     const db = c.get("db");
@@ -45,7 +50,7 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
         avatar: data.avatar,
       })
       .where(eq(admins.id, userId))
-      .returning()
+      .returning(publicColumns)
       .get();
 
     return c.json(user);
@@ -86,8 +91,9 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
       .from(organizations)
       .where(eq(organizations.id, organizationId))
       .get();
+    if (!organization) return c.json({ error: "Organization not found" }, 404);
     return c.json(organization);
-  }).put("/organization", zodValidator(updateOrganizationSchema), async (c) => {
+  }).put("/organization", requireRole("controller"), zodValidator(updateOrganizationSchema), async (c) => {
     const data = c.req.valid("json");
     const db = c.get("db");
     const organizationId = c.get("user").organizationId;
@@ -100,7 +106,8 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
       .where(eq(organizations.id, organizationId))
       .returning()
       .get();
-      return c.json(organization);
+    if (!organization) return c.json({ error: "Organization not found" }, 404);
+    return c.json(organization);
   });
 
   export default router

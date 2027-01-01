@@ -1,50 +1,49 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "@sports/ui";
-import { Toaster } from "@sports/ui";
-import { HomePage } from "./pages/home";
-import { Layout } from "./components/layout";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { EventLayout, Layout, NotFound } from "./components/layout";
+import { LanguageProvider } from "./lib/i18n";
+import { CertificatesPage } from "./pages/certificates";
 import { EventPage } from "./pages/event";
+import { HomePage } from "./pages/home";
 import { ItemsPage } from "./pages/items";
-import { SingleItemPage } from "./pages/items/single";
+import { ProgramPage } from "./pages/items/program";
 import { ParticipantsPage } from "./pages/participants";
-import { EventLayout } from "./components/eventLayout";
-import { GroupItemPage } from "./pages/items/group";
-import { SingleParticipantPage } from "./pages/participants/view";
+import { ParticipantPage } from "./pages/participants/view";
+import { RecordsPage } from "./pages/records";
+import { SchedulePage } from "./pages/schedule";
+import { ScreenPage } from "./pages/screen";
+import { VerifyPage } from "./pages/verify";
 
-const queryClient = new QueryClient();
+const router = createBrowserRouter([
+  { path: "/:eventId/screen", element: <ScreenPage /> },
+  {
+    element: <Layout />,
+    children: [
+      { path: "/", element: <HomePage /> },
+      { path: "/records", element: <RecordsPage /> },
+      { path: "/verify/:key", element: <VerifyPage /> },
+      {
+        path: "/:eventId",
+        element: <EventLayout />,
+        children: [
+          { index: true, element: <EventPage /> },
+          { path: "items", element: <ItemsPage /> },
+          { path: "items/:itemId/individual", element: <ProgramPage kind="individual" /> },
+          { path: "items/:itemId/group", element: <ProgramPage kind="group" /> },
+          { path: "items/schedule", element: <SchedulePage /> },
+          { path: "participants", element: <ParticipantsPage /> },
+          { path: "participants/:participantId", element: <ParticipantPage /> },
+          { path: "certificates", element: <CertificatesPage /> },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
 
-function App() {
-  return (
-    <div className="font-body">
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider defaultTheme="dark" storageKey="sports-web-theme">
-          <Router>
-            <Routes>
-              <Route element={<Layout />}>
-                <Route path="/" element={<HomePage />} />
-                <Route path=":eventId" element={<EventLayout />}>
-                  <Route index element={<EventPage />} />
-                  <Route path="items">
-                    <Route index element={<ItemsPage />} />
-                    <Route path=":itemId">
-                      <Route path="individual" element={<SingleItemPage />} />
-                      <Route path="group" element={<GroupItemPage />} />
-                    </Route>
-                  </Route>
-                  <Route path="participants">
-                    <Route index element={<ParticipantsPage />} />
-                    <Route path=":participantId" element={<SingleParticipantPage />} />
-                  </Route>
-                </Route>
-              </Route>
-            </Routes>
-          </Router>
-          <Toaster />
-        </ThemeProvider>
-      </QueryClientProvider>
-    </div>
-  );
-}
+const App = () => (
+  <LanguageProvider>
+    <RouterProvider router={router} />
+  </LanguageProvider>
+);
 
 export default App;

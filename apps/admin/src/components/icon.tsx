@@ -221,10 +221,6 @@ export const iconsList = [
     icon: Palette,
   },
   {
-    name: "paintbrush-vertical",
-    icon: PaintbrushVertical,
-  },
-  {
     name: "highlighter",
     icon: Highlighter,
   },

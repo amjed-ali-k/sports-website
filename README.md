@@ -13,7 +13,13 @@ A comprehensive platform for managing college-level sports, games, and arts even
 - 📜 Automated certificate generation
 - 👥 Participant management with unique chest numbers
 - 📊 Department-wise scoring and tracking
-- 📱 Mobile-optimized interface
+- 📱 Mobile-optimized interface, in English and Malayalam
+- 🗓️ Public schedule with times and venues
+- 🎓 Certificate download by chest number, with a QR code to check each one
+- 🔔 Alerts for starts and results, and reminders
+- 🖼️ Share cards, records, past champions, and a big screen view
+
+![Alt](https://repobeats.axiom.co/api/embed/364d3f7618fb2f6f1865e91f83b3d4b384c45486.svg "Repobeats analytics image")
 
 ## 🏗️ Project Structure
 
@@ -23,11 +29,12 @@ The project is organized as a monorepo using Turborepo:
 
 - `apps/api`: Hono-based Backend API server (Cloudflare compatible)
 - `apps/admin`: Admin dashboard for event management
-- `apps/mobile`: Mobile-first frontend for participants and viewers
+- `apps/web`: Mobile-first public site for participants and viewers
 
 ### 📦 Packages
 
 - `packages/database`: Shared database schema and utilities (Cloudflare D1 + Drizzle)
+- `packages/ui`: Shared shadcn/ui components and Tailwind theme
 
 ## 🛠️ Tech Stack
 
@@ -54,37 +61,54 @@ The project is organized as a monorepo using Turborepo:
 
 ## 🚀 Getting Started
 
-1. Clone the repository:
+Requires [Bun](https://bun.sh) 1.4+ and Node.js 22.19+ (used by Wrangler and Vite).
+
+1. Clone the repository and install dependencies:
 ```bash
 git clone [repository-url]
 cd sports-website
+bun install
 ```
 
-2. Install dependencies:
+2. Create the local configuration from the examples:
 ```bash
-npm install
+cp apps/api/wrangler.toml.example apps/api/wrangler.toml
+cp apps/admin/.env.example apps/admin/.env
+cp apps/web/.env.example apps/web/.env
 ```
 
-3. Set up environment variables:
-Create `.env` files in the respective app directories following the example templates.
-
-4. Start development servers:
+3. Create the local database:
 ```bash
-# Start API server
-npm run dev --workspace=api
+bun run migrate
+```
 
-# Start admin dashboard
-npm run dev --workspace=admin
+4. Start everything:
+```bash
+bun run dev
+```
 
-# Start mobile frontend
-npm run dev --workspace=mobile
+5. Create the first admin. This works only once, while there are no admins:
+```bash
+curl -X POST http://localhost:8787/auth/setup \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"change-me-please","name":"Admin","role":"controller","orgName":"My College"}'
 ```
 
 ## 💻 Development
 
-- Mobile frontend: `http://localhost:3000` (mobile-optimized)
-- Admin dashboard: `http://localhost:3001`
-- API server: `http://localhost:8000`
+- Admin dashboard: `http://localhost:3000`
+- Public site: `http://localhost:3001` (mobile-optimized)
+- API server: `http://localhost:8787`
+
+| Command | Does |
+| --- | --- |
+| `bun run build` | Type-checks and builds every package |
+| `bun run lint` | Runs ESLint |
+| `bun run test` | Runs the API tests against a local D1 database |
+| `bun run generate` | Generates a migration from `packages/database/schema.ts` |
+| `bun run migrate` | Applies migrations to the local database |
+
+To apply migrations to the deployed database, run `bun run db:migrate:remote` in `apps/api`.
 
 ## 🗄️ Database
 
@@ -106,30 +130,34 @@ Uses Cloudflare D1 with Drizzle ORM for:
 
 ## 👥 Admin Roles
 
-- 👑 Controller: Full access to results and management
-- 👨‍💼 Manager: Can manage participants and enrollments
-- 👤 Rep: Basic participant management
+- 👤 Rep: Adds and edits participants, registers them for items, generates certificates
+- 👨‍💼 Manager: Also edits items, updates or removes registrations, and removes results
+- 👑 Controller: Also adds results and manages events, items, sections, admins and the organization
+- 🛡️ Super admin: Also manages other super admins
 
+## 🚢 Deployment
 
-You'll need to set up two secrets in your GitHub repository:
+Pushing to the `production` branch deploys all apps to Cloudflare. Add these under
+Settings → Secrets and variables → Actions:
 
-CLOUDFLARE_API_TOKEN: Create a new API token in Cloudflare with these permissions:
-Account.Cloudflare Pages: Edit
-User.User Details: Read
-Zone.Zone Settings: Read
-CLOUDFLARE_ACCOUNT_ID: Your Cloudflare account ID
-Here's how to set these up:
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Token from https://dash.cloudflare.com/profile/api-tokens with Cloudflare Pages, Workers Scripts and D1 edit permissions |
+| `CLOUDFLARE_ACCOUNT_ID` | Shown on the overview page of your Cloudflare dashboard |
+| `JWT_SECRET` | Long random string that signs admin sessions |
+| `IMGBB_API_KEY` | Key for image uploads |
+| `CERT_KEY` | Key shared with the certificate service |
+| `API_URL` | URL of the deployed API, used by the public site |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Key pair for alerts, from `bun run push:keys` in `apps/api`. Alerts stay hidden without it |
+| `VAPID_SUBJECT` | `mailto:` or `https:` address where push services can reach you |
 
-Create a new API token in Cloudflare:
-Go to https://dash.cloudflare.com/profile/api-tokens
-Click "Create Token"
-Use the "Edit Cloudflare Pages" template or create a custom token with the permissions listed above
-Copy the token
-Get your Account ID:
-Go to your Cloudflare dashboard
-The Account ID is in the URL or in the overview page
-Add the secrets to GitHub:
-Go to your repository settings
-Navigate to Secrets and Variables > Actions
-Click "New repository secret"
-Add both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+Deploying doesn't migrate the database. When a release adds migrations, run
+`bun run db:migrate:remote` in `apps/api` for each database **before** pushing.
+
+## 📣 Public Site
+
+- **Schedule**: set a start time and venue on an item's edit page.
+- **Records**: choose how an item is measured on its edit page, then enter the time or distance with each result.
+- **Certificates**: appear for an item once its status is *Finished*. Participation certificates for individual items also need the registration marked as *participated*.
+- **Alerts**: sent when an item's status becomes *On Going*, when a result is added, and 10 minutes before the start time.
+- **Big screen**: open `/<event id>/screen`.

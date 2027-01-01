@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   Card,
   CardContent,
@@ -26,15 +26,13 @@ import { useAuth } from "@/lib/auth";
 
 const profileSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
-  email: z.string().email("Invalid email address"),
+  email: z.email("Invalid email address"),
 });
 
 const passwordSchema = z
   .object({
-    currentPassword: z
-      .string()
-      .min(6, "Password must be at least 6 characters"),
-    newPassword: z.string().min(6, "Password must be at least 6 characters"),
+    currentPassword: z.string().min(1, "Current password is required"),
+    newPassword: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string(),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
@@ -46,9 +44,8 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 type PasswordFormValues = z.infer<typeof passwordSchema>;
 
 export default function ProfilePage() {
-  const { admin: user } = useAuth();
+  const { admin: user, refresh } = useAuth();
   const { toast } = useToast();
-  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("profile");
 
   const profileForm = useForm<ProfileFormValues>({
@@ -71,13 +68,13 @@ export default function ProfilePage() {
   const updateProfile = useMutation({
     mutationFn: (values: ProfileFormValues) => apiClient.updateProfile(values),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user"] });
+      refresh().catch(() => {});
       toast({
         title: "Success",
         description: "Profile updated successfully",
       });
     },
-    onError: (error: any) => {
+    onError: (error) => {
       toast({
         title: "Error",
         description: error.message,
@@ -103,7 +100,7 @@ export default function ProfilePage() {
         description: "Password updated successfully",
       });
     },
-    onError: (error: any) => {
+    onError: (error) => {
       toast({
         title: "Error",
         description: error.message,
@@ -146,7 +143,7 @@ export default function ProfilePage() {
                       <FormItem>
                         <FormLabel>Full Name</FormLabel>
                         <FormControl>
-                          <Input {...field} />
+                          <Input {...field} value={field.value ?? ""} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -160,7 +157,7 @@ export default function ProfilePage() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input {...field} type="email" />
+                          <Input {...field} value={field.value ?? ""} type="email" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -191,7 +188,7 @@ export default function ProfilePage() {
                       <FormItem>
                         <FormLabel>Current Password</FormLabel>
                         <FormControl>
-                          <Input {...field} type="password" />
+                          <Input {...field} value={field.value ?? ""} type="password" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -205,7 +202,7 @@ export default function ProfilePage() {
                       <FormItem>
                         <FormLabel>New Password</FormLabel>
                         <FormControl>
-                          <Input {...field} type="password" />
+                          <Input {...field} value={field.value ?? ""} type="password" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -219,7 +216,7 @@ export default function ProfilePage() {
                       <FormItem>
                         <FormLabel>Confirm New Password</FormLabel>
                         <FormControl>
-                          <Input {...field} type="password" />
+                          <Input {...field} value={field.value ?? ""} type="password" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

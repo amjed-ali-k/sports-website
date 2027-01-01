@@ -11,12 +11,10 @@ import {
 } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { Plus, Trash2, FolderIcon, Edit } from "lucide-react";
-import { useRequireAuth } from "@/lib/auth";
 import { EmptyState } from "@/components/empty-state";
 import { Link } from "react-router-dom";
 
 export default function SectionsPage() {
-  useRequireAuth("controller");
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -34,11 +32,10 @@ export default function SectionsPage() {
         description: "Section has been deleted successfully.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Error",
-        description:
-          "Failed to delete section. It might be in use by participants.",
+        description: error.message,
         variant: "destructive",
       });
     },
@@ -79,7 +76,7 @@ export default function SectionsPage() {
                 <TableRow key={section.id}>
                   <TableCell>{section.id}</TableCell>
                   <TableCell>
-                    {section.name} ({section.slug})
+                    {section.name} {section.slug && `(${section.slug})`}
                   </TableCell>
                   <TableCell>
                     {section.logo && (
@@ -93,7 +90,7 @@ export default function SectionsPage() {
                   <TableCell>
                     {section.color && (
                       <div
-                        className="h-6 w-6 rounded border"
+                        className="h-6 w-6 rounded-sm border"
                         style={{ backgroundColor: section.color }}
                       />
                     )}
@@ -125,7 +122,7 @@ export default function SectionsPage() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={5} className="h-96">
+                <TableCell colSpan={6} className="h-96">
                   <EmptyState
                     icon={FolderIcon}
                     title="No sections found"

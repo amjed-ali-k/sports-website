@@ -32,6 +32,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { apiClient } from "@/lib/api";
 import { iconsList } from "@/components/icon";
+import {
+  ProgramDetailsFields,
+  programDetailsSchema,
+} from "@/components/program-details-fields";
 import { cn } from "@/lib/utils";
 import { useItem } from "./layout";
 import { useNavigate } from "react-router-dom";
@@ -48,6 +52,7 @@ const itemSchema = z.object({
   isFinished: z.number(),
   isResultPublished: z.number(),
   maxParticipants: z.number().nullish(),
+  ...programDetailsSchema.shape,
 });
 
 type ItemFormValues = z.infer<typeof itemSchema>;
@@ -62,11 +67,10 @@ export function ItemEditPage() {
 
   const { currentItem, isLoading: itemsLoading } = useItem();
 
+  const { reset } = form;
   useEffect(() => {
-    if (currentItem) {
-      form.reset(currentItem);
-    }
-  }, [currentItem]);
+    if (currentItem) reset(currentItem);
+  }, [currentItem, reset]);
 
   const mutation = useMutation({
     mutationFn: async (values: ItemFormValues) => {
@@ -76,17 +80,16 @@ export function ItemEditPage() {
         ...values,
       });
       if ("error" in res) {
-        throw new Error("Failed to save result");
+        throw new Error("Failed to save item");
       } else {
         return res;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["items"] });
-      form.reset();
       toast({
         title: "Success",
-        description: "Result added successfully",
+        description: "Item updated successfully",
       });
     },
     onError: (error) => {
@@ -118,7 +121,7 @@ export function ItemEditPage() {
                 <FormItem>
                   <FormLabel>Name</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Enter item name" />
+                    <Input {...field} value={field.value ?? ""} placeholder="Enter item name" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -134,7 +137,7 @@ export function ItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -152,7 +155,7 @@ export function ItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -170,7 +173,7 @@ export function ItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -185,7 +188,7 @@ export function ItemEditPage() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Status</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select position" />
                     </SelectTrigger>
@@ -199,6 +202,7 @@ export function ItemEditPage() {
                 </FormItem>
               )}
             />
+            <ProgramDetailsFields />
             <FormField
               control={form.control}
               name="canRegister"
@@ -251,7 +255,11 @@ export function ItemEditPage() {
             )}
           />
           <div className="flex items-center gap-4">
-            <Button type="submit" className="w-fit">
+            <Button
+              type="submit"
+              className="w-fit"
+              disabled={mutation.isPending}
+            >
               Edit Item
             </Button>
             <DeleteButton id={currentItem?.id || 0} />
@@ -267,7 +275,17 @@ const DeleteButton = ({ id }: { id: number }) => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const handleDelete = async () => {
-    await apiClient.deleteItem(id);
+    try {
+      await apiClient.deleteItem(id);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description:
+          error instanceof Error ? error.message : "Failed to delete item",
+        variant: "destructive",
+      });
+      return;
+    }
     queryClient.invalidateQueries({ queryKey: ["items"] });
     toast({
       title: "Success",
@@ -278,7 +296,7 @@ const DeleteButton = ({ id }: { id: number }) => {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="destructive" >
+        <Button type="button" variant="destructive">
           Delete Item
         </Button>
       </AlertDialogTrigger>
@@ -286,8 +304,8 @@ const DeleteButton = ({ id }: { id: number }) => {
         <AlertDialogHeader>
           <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
           <AlertDialogDescription>
-            This action cannot be undone. This will permanently delete item and
-            remove your data from our servers.
+            This action cannot be undone. This will permanently delete the item
+            with its registrations, results and certificates.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

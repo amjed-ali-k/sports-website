@@ -5,6 +5,9 @@ import { Boxes, Calendar, Package, Users } from "lucide-react";
 import { DashboardEventsSections } from "./events";
 import { addMonths, isPast } from "date-fns";
 
+const percent = (part: number, total: number) =>
+  total ? (part / total) * 100 : 0;
+
 export default function DashboardPage() {
   const { data: stats } = useQuery({
     queryKey: ["stats"],
@@ -38,11 +41,7 @@ export default function DashboardPage() {
               </p>
               {stats.participants.total && (
                 <Progress
-                  value={
-                    (stats.participants.total?.male /
-                      stats.participants.total?.total) *
-                    100
-                  }
+                  value={percent(stats.participants.total?.male, stats.participants.total?.total)}
                   className="mt-2"
                 />
               )}
@@ -63,10 +62,7 @@ export default function DashboardPage() {
               </p>
               {stats.eventsCount && (
                 <Progress
-                  value={
-                    (stats.eventsCount?.completed / stats.eventsCount?.total) *
-                    100
-                  }
+                  value={percent(stats.eventsCount?.completed, stats.eventsCount?.total)}
                   className="mt-2"
                 />
               )}
@@ -88,9 +84,7 @@ export default function DashboardPage() {
               </p>
               {stats.itemsCount && (
                 <Progress
-                  value={
-                    (stats.itemsCount.finished / stats.itemsCount.total) * 100
-                  }
+                  value={percent(stats.itemsCount.finished, stats.itemsCount.total)}
                   className="mt-2"
                 />
               )}
@@ -112,11 +106,7 @@ export default function DashboardPage() {
               </p>
               {stats.groupItemsCount && (
                 <Progress
-                  value={
-                    (stats.groupItemsCount?.finished /
-                      stats.groupItemsCount?.total) *
-                    100
-                  }
+                  value={percent(stats.groupItemsCount?.finished, stats.groupItemsCount?.total)}
                   className="mt-2"
                 />
               )}

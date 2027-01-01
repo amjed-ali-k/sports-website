@@ -1,15 +1,20 @@
 import { z } from "zod";
 import { settings } from "@sports/database";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { hono, zodValidator } from "../lib/api";
+import { requireRole } from "../middleware/auth";
 
 const settingsSchema = z.record(z.string(), z.string());
 
 const router = hono()
   .get("/", async (c) => {
     const db = c.get("db");
-    const allSettings = await db.select().from(settings).all();
-    
+    const allSettings = await db
+      .select()
+      .from(settings)
+      .where(eq(settings.organizationId, c.get("user").organizationId))
+      .all();
+
     // Convert to key-value object
     const settingsObject = allSettings.reduce((acc, setting) => {
       acc[setting.key] = setting.value;
@@ -18,22 +23,24 @@ const router = hono()
     
     return c.json(settingsObject);
   })
-  .put("/", zodValidator(settingsSchema), async (c) => {
-    const data = c.req.valid("json") as Record<string, string>;
+  .put("/", requireRole("controller"), zodValidator(settingsSchema), async (c) => {
+    const data = c.req.valid("json");
     const db = c.get("db");
 
-    // Delete all existing settings
-    await db.delete(settings);
-    
-    // Insert new settings
-    const settingsArray = Object.entries(data).map(([key, value]) => ({
+    const { organizationId } = c.get("user");
+    const clear = db
+      .delete(settings)
+      .where(eq(settings.organizationId, organizationId));
+    const rows = Object.entries(data).map(([key, value]) => ({
       key,
       value,
-      organizationId: c.get("user").organizationId
+      organizationId,
     }));
-    
-    await db.insert(settings).values(settingsArray);
-    
+
+    // One batch, so a failed insert doesn't leave the settings wiped.
+    if (rows.length) await db.batch([clear, db.insert(settings).values(rows)]);
+    else await clear;
+
     return c.json(data);
   });
 

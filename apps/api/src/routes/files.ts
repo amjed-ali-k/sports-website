@@ -1,6 +1,4 @@
-import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { hono, zodValidator } from "../lib/api";
+import { hono } from "../lib/api";
 
 interface ImgBBImage {
     filename: string;
@@ -31,6 +29,8 @@ interface ImgBBImage {
     success: boolean;
     status: number;
   }
+const MAX_IMAGE_SIZE = 5_000_000; // same limit as the upload form
+
 export const filerouter = hono().post("/upload-image", async (c) => {
   // Use zod to validate that a file is present
   const body = await c.req.parseBody();
@@ -39,6 +39,10 @@ export const filerouter = hono().post("/upload-image", async (c) => {
   // Check if the uploaded file is a Blob (which includes File)
   if (!(file instanceof Blob)) {
     return c.json({ error: "No file uploaded or invalid file type" }, 400);
+  }
+
+  if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_SIZE) {
+    return c.json({ error: "Only images up to 5 MB can be uploaded" }, 400);
   }
 
   // Create FormData to send the file
@@ -53,7 +57,6 @@ export const filerouter = hono().post("/upload-image", async (c) => {
     }
   );
 
-  console.log(c.env.IMGBB_API_KEY)
   const result = (await response.json()) as
     | ImgBBResponse
     | {

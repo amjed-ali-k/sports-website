@@ -1,129 +1,121 @@
-import { LinkMenu } from "@/components/menu";
-import { apiClient } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { TopBar } from "@/components/layout";
+import { PersonRow } from "@/components/people";
+import { SearchField } from "@/components/search-field";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@sports/ui";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@sports/ui";
-import { InferRequestType } from "hono/client";
-import { useState } from "react";
-import useSWR from "swr";
-import { Icon } from "@iconify-icon/react";
-import { cn } from "@/lib/utils";
-import { SectionName } from "@/components/section-name";
-import { useNavigate } from "react-router-dom";
-import { useEvent } from "@/hooks/use-event";
-
-const api = apiClient.public.participants.all[":eventId"];
-const url = api.$url();
-const $get = api.$get;
-const fetcher = (arg: InferRequestType<typeof $get>) => async () => {
-  const res = await $get(arg);
-  return await res.json();
-};
+  Chip,
+  Empty,
+  Flag,
+  Heading,
+  List,
+  LoadError,
+  MoreButton,
+  Skeleton,
+} from "@/components/ui";
+import { useEvent, useRanking, useSections } from "@/hooks/use-data";
+import { useLanguage } from "@/lib/i18n";
 
 export const ParticipantsPage = () => {
-  const [pageNumber, setPageNumber] = useState(1);
-  const event = useEvent();
-  const { data, isLoading } = useSWR(
-    event?.id ? [url, pageNumber, event?.id] : null,
-    fetcher({
-      query: {
-        limit: "10",
-        page: pageNumber.toString(),
+  const { t } = useLanguage();
+  const { eventId, event } = useEvent();
+  const { sections, sectionOf } = useSections();
+  const [params, setParams] = useSearchParams();
+  const search = params.get("search") ?? "";
+  const section = Number(params.get("section")) || undefined;
+  const [typed, setTyped] = useState(search);
+
+  const set = (key: string, value: string) =>
+    setParams(
+      (now) => {
+        if (value) now.set(key, value);
+        else now.delete(key);
+        return now;
       },
-      param: {
-        eventId: event?.id.toString() ?? "1",
-      },
-    })
+      { replace: true, preventScrollReset: true }
+    );
+
+  // Wait for a pause in typing before asking the server.
+  useEffect(() => {
+    if (typed.trim() === search) return;
+    const timer = setTimeout(
+      () =>
+        setParams(
+          (now) => {
+            if (typed.trim()) now.set("search", typed.trim());
+            else now.delete("search");
+            return now;
+          },
+          { replace: true, preventScrollReset: true }
+        ),
+      300
+    );
+    return () => clearTimeout(timer);
+  }, [typed, search, setParams]);
+
+  const { people, total, error, retry, loadMore, isLoadingMore } = useRanking(
+    eventId,
+    { search, section }
   );
+  if (!event) return null;
 
-  const navigate = useNavigate();
-
-  const canNextPage = data && data?.total / 20 > pageNumber - 1;
-  const participants = data?.participants;
   return (
-    <div>
-      <LinkMenu />
-      <h4 className="text-lg text-center font-bold mt-2">Participants List</h4>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="min-w-[100px]">Name</TableHead>
-            <TableHead>Batch</TableHead>
-            <TableHead>Section</TableHead>
-            {/* <TableHead className="text-right">Points</TableHead> */}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {participants?.map((e) => (
-            <TableRow onClick={() => navigate(`${e.id}`)}>
-              <TableCell className="font-medium">
-                <Icon
-                  icon={
-                    e.gender === "male"
-                      ? "material-symbols:male"
-                      : "material-symbols:female"
-                  }
-                  className={cn("mr-1", {
-                    "text-blue-500": e.gender === "male",
-                    "text-pink-500": e.gender === "female",
-                  })}
-                />
-                <span className="mr-2">{e.name}</span>
-              </TableCell>
-              <TableCell>{e.batch}</TableCell>
-              <TableCell>
-                <SectionName id={e.sectionId} />
-              </TableCell>
-            </TableRow>
-          ))}
-          {participants?.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={4} className="h-24 text-center">
-                No results.
-              </TableCell>
-            </TableRow>
+    <>
+      <TopBar title={event.name} />
+      <h1 className="sr-only">{t.participants}</h1>
+      <div className="px-4 pt-1.5">
+        <SearchField value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </div>
+      <div className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+        <Chip selected={!section} onClick={() => set("section", "")}>
+          {t.all}
+        </Chip>
+        {sections?.map(({ id, short, base }) => (
+          <Chip
+            key={id}
+            selected={section === id}
+            onClick={() => set("section", String(id))}
+          >
+            <Flag color={base} />
+            {short}
+          </Chip>
+        ))}
+      </div>
+
+      {!people ? (
+        error ? (
+          <LoadError retry={retry} />
+        ) : (
+          <div className="pt-6">
+            <Skeleton rows={8} />
+          </div>
+        )
+      ) : people.length === 0 ? (
+        <Empty title={t.noPeople}>{t.noPeopleHelp}</Empty>
+      ) : (
+        <>
+          <Heading aside={t.peopleCount(total)}>{t.mostPoints}</Heading>
+          <List>
+            {people.map((person) => (
+              <PersonRow
+                key={person.id}
+                to={`/${eventId}/participants/${person.id}`}
+                rank={person.rank}
+                number={person.chestNo}
+                section={sectionOf(person.sectionId)}
+                name={person.name}
+                detail={`${sectionOf(person.sectionId).short}, ${t.batch(person.batch)}`}
+                value={person.points}
+              />
+            ))}
+          </List>
+          {people.length < total && (
+            <MoreButton onClick={loadMore} disabled={isLoadingMore}>
+              {t.showMore(Math.min(20, total - people.length))}
+            </MoreButton>
           )}
-        </TableBody>
-      </Table>
-      <Pagination className="w-fit mr-0">
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious
-              onClick={() =>
-                !isLoading && pageNumber > 1 && setPageNumber(pageNumber - 1)
-              }
-            />
-          </PaginationItem>
-
-          <PaginationItem>
-            <PaginationLink>{data?.page}</PaginationLink>
-          </PaginationItem>
-          {/* <PaginationItem>
-            <PaginationEllipsis />
-          </PaginationItem> */}
-
-          <PaginationItem>
-            <PaginationNext
-              onClick={() =>
-                !isLoading && canNextPage && setPageNumber(pageNumber + 1)
-              }
-            />
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
-    </div>
+        </>
+      )}
+    </>
   );
 };

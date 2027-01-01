@@ -25,7 +25,7 @@ export function SingleGroupItemRegistrationsPage() {
 
   const { data: registrations = [], isLoading: registrationsLoading } =
     useQuery({
-      queryKey: ["group-registrations"],
+      queryKey: ["group-registrations", Number(itemId)],
       queryFn: () => apiClient.getGroupRegistration(Number(itemId)),
     });
 
@@ -66,7 +66,6 @@ export function SingleGroupItemRegistrationsPage() {
             <TableHead>Participant</TableHead>
             <TableHead>Section</TableHead>
             <TableHead>Batch</TableHead>
-            <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -90,13 +89,12 @@ export function SingleGroupItemRegistrationsPage() {
                 </TableCell>
                 <TableCell>{section?.name ?? "-"}</TableCell>
                 <TableCell>{user.batch}</TableCell>
-                <TableCell></TableCell>
               </TableRow>
             );
           })}
           {regs?.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="h-96">
+              <TableCell colSpan={4} className="h-96">
                 <EmptyState
                   icon={Users}
                   title="No registrations found"

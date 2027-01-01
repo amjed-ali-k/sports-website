@@ -1,9 +1,10 @@
-import { eq, and, ne } from "drizzle-orm";
-import { sign, verify } from "hono/jwt";
+import { eq } from "drizzle-orm";
+import { sign } from "hono/jwt";
 import { z } from "zod";
-import { admins, organizations } from "@sports/database/schema";
+import { admins, organizations } from "@sports/database";
 import bcrypt from "bcryptjs";
 import { hono, zodValidator } from "../lib/api";
+import { authMiddleware } from "../middleware/auth";
 
 const loginSchema = z.object({
   email: z.string(),
@@ -11,7 +12,7 @@ const loginSchema = z.object({
 });
 
 const createAdminSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   password: z.string().min(8),
   name: z.string(),
   role: z.enum(["rep", "manager", "controller"]),
@@ -51,7 +52,8 @@ const auth = hono()
         avatar: admin.avatar,
         exp,
       },
-      c.env.JWT_SECRET
+      c.env.JWT_SECRET,
+      "HS256"
     );
 
     return c.json({ token });
@@ -107,18 +109,7 @@ const auth = hono()
     // The client will handle removing the token
     return c.json({ message: "Logged out successfully" });
   })
-  .get("/me", async (c) => {
-    const token = c.req.header("Authorization")?.replace("Bearer ", "");
-    if (!token) {
-      return c.json({ message: "Unauthorized" }, 401);
-    }
-
-    try {
-      const payload = await verify(token, c.env.JWT_SECRET);
-      return c.json(payload);
-    } catch {
-      return c.json({ message: "Invalid token" }, 401);
-    }
-  });
+  // Current details of the signed-in admin; the token only has those at login.
+  .get("/me", authMiddleware, (c) => c.json(c.get("user")));
 
 export default auth;

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Form } from "@sports/ui";
 import { Input } from "@sports/ui";
@@ -56,13 +57,15 @@ export default function SettingsEditForm() {
     },
   });
 
-  const { isLoading } = useQuery({
+  const { data: settings, isLoading } = useQuery({
     queryKey: ["settings"],
-    queryFn: () =>
-      apiClient.getSettings().then((res) => {
-        form.reset(res);
-      }),
+    queryFn: () => apiClient.getSettings(),
   });
+
+  const { reset } = form;
+  useEffect(() => {
+    if (settings) reset((current) => ({ ...current, ...settings }));
+  }, [settings, reset]);
 
   function onSubmit(data: SettingsFormData) {
     updateSettings.mutate(data);
@@ -72,7 +75,6 @@ export default function SettingsEditForm() {
     return <div>Loading...</div>;
   }
 
-  console.log(form.formState.errors);
   return (
     <div className="container mx-auto my-4">
       <Card>

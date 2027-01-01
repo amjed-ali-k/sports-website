@@ -22,6 +22,10 @@ import * as z from "zod";
 import { apiClient } from "@/lib/api";
 import { useParams } from "react-router-dom";
 import { iconsList } from "@/components/icon";
+import {
+  ProgramDetailsFields,
+  programDetailsSchema,
+} from "@/components/program-details-fields";
 import { cn } from "@/lib/utils";
 import { useGroupItem } from "@/hooks/use-item";
 
@@ -33,11 +37,12 @@ const itemSchema = z.object({
   pointsSecond: z.number(),
   pointsThird: z.number(),
   iconName: z.string().nullish(),
-  canRegister: z.coerce.number(),
+  canRegister: z.number(),
   isFinished: z.number(),
   isResultPublished: z.number(),
   maxParticipants: z.number(),
   minParticipants: z.number(),
+  ...programDetailsSchema.shape,
 });
 
 type ItemFormValues = z.infer<typeof itemSchema>;
@@ -53,11 +58,10 @@ export function GroupItemEditPage() {
 
   const { currentItem, isLoading: itemsLoading } = useGroupItem(itemId);
   
+  const { reset } = form;
   useEffect(() => {
-    if (currentItem) {
-      form.reset(currentItem);
-    }
-  }, [currentItem]);
+    if (currentItem) reset(currentItem);
+  }, [currentItem, reset]);
 
   const mutation = useMutation({
     mutationFn: async (values: ItemFormValues) => {
@@ -67,17 +71,16 @@ export function GroupItemEditPage() {
         ...values,
       });
       if ("error" in res) {
-        throw new Error("Failed to save result");
+        throw new Error("Failed to save item");
       } else {
         return res;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["group-items"] });
-      form.reset();
       toast({
         title: "Success",
-        description: "Result added successfully",
+        description: "Item updated successfully",
       });
     },
     onError: (error) => {
@@ -109,7 +112,7 @@ export function GroupItemEditPage() {
                 <FormItem>
                   <FormLabel>Name</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Enter item name" />
+                    <Input {...field} value={field.value ?? ""} placeholder="Enter item name" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -125,7 +128,7 @@ export function GroupItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -143,7 +146,7 @@ export function GroupItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -161,7 +164,7 @@ export function GroupItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -178,7 +181,7 @@ export function GroupItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -195,7 +198,7 @@ export function GroupItemEditPage() {
                   <FormControl>
                     <Input
                       type="number"
-                      {...field}
+                      {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
                       onChange={(e) => field.onChange(parseInt(e.target.value))}
                     />
                   </FormControl>
@@ -209,7 +212,7 @@ export function GroupItemEditPage() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Status</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select position" />
                     </SelectTrigger>
@@ -223,6 +226,7 @@ export function GroupItemEditPage() {
                 </FormItem>
               )}
             />
+            <ProgramDetailsFields />
             <FormField
               control={form.control}
               name="canRegister"

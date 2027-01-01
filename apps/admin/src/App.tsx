@@ -1,7 +1,9 @@
+import { lazy } from "react";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
+  Navigate,
   Outlet,
 } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,8 +23,6 @@ import { SingleItemRegistrationsPage } from "./pages/items/single/registrations"
 import { ItemLayout } from "./pages/items/single/layout";
 import { ItemResultsPage } from "./pages/items/single/results";
 import { ItemReportsPage } from "./pages/items/single/reports";
-import { RegistrationReportPage } from "./pages/items/single/reports/registration-pdf";
-import { ResultReportPage } from "./pages/items/single/reports/result-pdf";
 import GroupItemsPage from "./pages/group-items/index";
 import { GroupItemLayout } from "./pages/group-items/single/layout";
 import { GroupItemsSinglePage } from "./pages/group-items/single";
@@ -30,8 +30,6 @@ import { SingleGroupItemRegistrationsPage } from "./pages/group-items/single/reg
 import { NewGroupItemRegistrationPage } from "./pages/group-items/single/registrations/new";
 import { GroupItemResultsPage } from "./pages/group-items/single/results";
 import { GroupItemReportsPage } from "./pages/group-items/single/reports";
-import { GroupRegistrationReportPage } from "./pages/group-items/single/reports/registration-pdf";
-import { GroupResultReportPage } from "./pages/group-items/single/reports/result-pdf";
 import { ItemEditPage } from "./pages/items/single/edit";
 import { GroupItemEditPage } from "./pages/group-items/single/edit";
 import { NewSectionPage } from "./pages/sections/new";
@@ -47,6 +45,28 @@ import Settings from "./pages/settings";
 import EventSinglePage from "./pages/events/single";
 import { NewRegistrationPage } from "./pages/items/single/registrations/new";
 import { SingleGroupItemCertificatesPage } from "./pages/group-items/single/certificates";
+
+// The PDF renderer is large, so it is only loaded with the pages that need it.
+const RegistrationReportPage = lazy(() =>
+  import("./pages/items/single/reports/registration-pdf").then((m) => ({
+    default: m.RegistrationReportPage,
+  }))
+);
+const ResultReportPage = lazy(() =>
+  import("./pages/items/single/reports/result-pdf").then((m) => ({
+    default: m.ResultReportPage,
+  }))
+);
+const GroupRegistrationReportPage = lazy(() =>
+  import("./pages/group-items/single/reports/registration-pdf").then((m) => ({
+    default: m.GroupRegistrationReportPage,
+  }))
+);
+const GroupResultReportPage = lazy(() =>
+  import("./pages/group-items/single/reports/result-pdf").then((m) => ({
+    default: m.GroupResultReportPage,
+  }))
+);
 
 const queryClient = new QueryClient();
 
@@ -166,6 +186,7 @@ function App() {
                 </Route>
                 <Route path="/profile" element={<ProfilePage />} />
               </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AuthProvider>
         </Router>

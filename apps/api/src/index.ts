@@ -1,5 +1,5 @@
 import { cors } from "hono/cors";
-import { authMiddleware } from "./middleware/auth";
+import { authMiddleware, requireRole } from "./middleware/auth";
 import participantsRouter from "./routes/participants";
 import itemsRouter from "./routes/items";
 import registrationsRouter from "./routes/registrations";
@@ -10,6 +10,7 @@ import authRouter from "./routes/auth";
 import sectionsRouter from "./routes/sections";
 import adminsRouter from "./routes/admins";
 import { hono } from "./lib/api";
+import { onError } from "./lib/errors";
 import { createDb } from "./db/index";
 import { logger } from "hono/logger";
 import profileRouter from "./routes/profile";
@@ -21,12 +22,18 @@ import { eventPublicrouter } from "./publicRoutes/events";
 import { sectionPublicRouter } from "./publicRoutes/sections";
 import { publicItemsRouter } from "./publicRoutes/items";
 import { participantPublicRouter } from "./publicRoutes/participants";
+import { certificatePublicRouter } from "./publicRoutes/certificates";
+import { pushPublicRouter } from "./publicRoutes/push";
+import { recordsPublicRouter } from "./publicRoutes/records";
+import { queueReminders, sendQueuedAlerts } from "./lib/alerts";
+import type { AppEnv } from "./lib/api";
 import { certificateRouter } from "./routes/certificates";
 
 export * from "./types";
 
 const api = hono()
   .use("*", authMiddleware)
+  .use("/admins/*", requireRole("controller"))
   .route("/profile", profileRouter)
   .route("/participants", participantsRouter)
   .route("/items", itemsRouter)
@@ -45,7 +52,10 @@ const publicRouter = hono()
   .route("/envts", eventPublicrouter)
   .route("/sections", sectionPublicRouter)
   .route("/items", publicItemsRouter)
-  .route("/participants", participantPublicRouter);
+  .route("/participants", participantPublicRouter)
+  .route("/records", recordsPublicRouter)
+  .route("/certificates", certificatePublicRouter)
+  .route("/push", pushPublicRouter);
 
 const app = hono()
   .use("*", cors())
@@ -62,5 +72,16 @@ const app = hono()
   // Protected routes
   .route("/api", api);
 
+app.onError(onError);
+app.notFound((c) => c.json({ error: "Not found", message: "Not found" }, 404));
+
 export type AppType = typeof app;
-export default app;
+
+/** Runs every minute, see `triggers` in wrangler.toml. */
+const scheduled = async (_: unknown, env: AppEnv["Bindings"]) => {
+  const db = createDb(env.DB);
+  await queueReminders(db);
+  await sendQueuedAlerts(db, env);
+};
+
+export default Object.assign(app, { scheduled });

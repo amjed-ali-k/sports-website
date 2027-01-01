@@ -97,7 +97,7 @@ const ReportRegistrationPdf = ({
             <Text style={tw("text-sm text-slate-700")}>{eventDescription}</Text>
           </View>
           <View style={tw(" px-4 w-full font-body text-sm")}>
-            <Text style={tw("text-sm my-2 captitalize text-center font-semibold text-slate-900")}>
+            <Text style={tw("text-sm my-2 capitalize text-center font-semibold text-slate-900")}>
               Registrations for {itemName} [{itemGender}]
             </Text>
             <View style={tw("flex flex-row w-full ")}>
@@ -121,7 +121,7 @@ const ReportRegistrationPdf = ({
               </View>
             </View>
             {registrations.map((registration) => (
-              <View style={tw("flex flex-row w-full ")}>
+              <View key={registration.registration.id} style={tw("flex flex-row w-full ")}>
                 {/* <View style={tw("px-1 border border-slate-200 w-[10%]")}>
                   <Text>{registration.registration.id}</Text>
                 </View> */}

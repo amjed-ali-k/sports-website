@@ -48,10 +48,10 @@ export const NewSectionPage = () => {
         description: "Section has been created successfully.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to create section. Please try again.",
+        description: error.message,
         variant: "destructive",
       });
     },
@@ -86,7 +86,7 @@ export const NewSectionPage = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Section Name</FormLabel>
-                    <Input {...field} placeholder="e.g., Computer Science" />
+                    <Input {...field} value={field.value ?? ""} placeholder="e.g., Computer Science" />
                     <FormMessage />
                   </FormItem>
                 )}
@@ -112,7 +112,7 @@ export const NewSectionPage = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Section Slug</FormLabel>
-                    <Input {...field} placeholder="e.g., CS, EL, EEE" />
+                    <Input {...field} value={field.value ?? ""} placeholder="e.g., CS, EL, EEE" />
                     <FormMessage />
                   </FormItem>
                 )}

@@ -68,7 +68,7 @@ export function NewGroupItemRegistrationPage() {
     },
   });
 
-  const { data: participants = [], isLoading: participantsLoading } = useQuery({
+  const { data: participants, isLoading: participantsLoading } = useQuery({
     queryKey: ["participants"],
     queryFn: () => apiClient.getParticipants(),
   });
@@ -106,7 +106,7 @@ export function NewGroupItemRegistrationPage() {
   const isAdmin = useRole("controller");
 
   const onSubmit = (values: RegistrationFormValues) => {
-    if(!isAdmin && selectedItem?.canRegister === 0) {
+    if (!isAdmin && selectedItem?.canRegister === 0) {
       toast({
         title: "Error",
         description: "Registration is closed for this item",
@@ -132,28 +132,18 @@ export function NewGroupItemRegistrationPage() {
 
   const isLoading = itemsLoading || participantsLoading;
 
-  const filteredParticipants = participants?.filter(({ participant: p }) => {
-    const isSectionMatch =
-      !selectedSectionId || p.sectionId === selectedSectionId;
-    if (!isSectionMatch) return false;
-    if (!selectedItem) return true;
-    // Filter by gender if item is gender-specific
-    if (selectedItem.gender !== "any") {
-      return p.gender === selectedItem.gender;
-    }
-    return true;
-  });
-
+  const gender = selectedItem?.gender;
   const filteredAndSearchedParticipants = useMemo(() => {
-    return filteredParticipants?.filter(({ participant }) => {
-      const searchStr = searchQuery.toLowerCase();
-      return (
-        participant.fullName.toLowerCase().includes(searchStr) ||
-        participant.chestNo?.toString().includes(searchStr) ||
-        participant.batch.toString().includes(searchStr)
-      );
-    });
-  }, [filteredParticipants, searchQuery]);
+    const searchStr = searchQuery.trim().toLowerCase();
+    return participants?.filter(
+      ({ participant }) =>
+        (!selectedSectionId || participant.sectionId === selectedSectionId) &&
+        (!gender || gender === "any" || participant.gender === gender) &&
+        (participant.fullName.toLowerCase().includes(searchStr) ||
+          participant.chestNo?.includes(searchStr) ||
+          participant.batch.toLowerCase().includes(searchStr))
+    );
+  }, [participants, selectedSectionId, gender, searchQuery]);
 
   const paginatedParticipants = useMemo(() => {
     const startIndex = (page - 1) * itemsPerPage;
@@ -196,7 +186,7 @@ export function NewGroupItemRegistrationPage() {
                     <FormItem>
                       <FormLabel>Group Name</FormLabel>
                       <FormControl>
-                        <Input {...field} />
+                        <Input {...field} value={field.value ?? ""} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -214,7 +204,7 @@ export function NewGroupItemRegistrationPage() {
                         onValueChange={(value) =>
                           field.onChange(parseInt(value))
                         }
-                        value={field.value?.toString()}
+                        value={field.value?.toString() ?? ""}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder="Select section" />
@@ -239,7 +229,7 @@ export function NewGroupItemRegistrationPage() {
                 <FormLabel>Select Participants {selectedParticipants.length > 0 && <Badge className="font-bold pt-1" variant="default">{selectedParticipants.length} Selected</Badge> }</FormLabel>
                 <div className="lg:flex-row flex flex-col  items-center gap-4">
                   <Input
-                    placeholder="Search by name, chest no, or semester..."
+                    placeholder="Search by name, chest no, or batch..."
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -258,7 +248,7 @@ export function NewGroupItemRegistrationPage() {
                       key={participant.id}
                       className={`cursor-pointer transition-colors hover:bg-accent/50 ${
                         selectedParticipants.includes(participant.id)
-                          ? "border-primary/25 bg-gradient-to-br from-purple-200 to-orange-200"
+                          ? "border-primary/25 bg-linear-to-br from-purple-200 to-orange-200"
                           : ""
                       }`}
                       onClick={() => {

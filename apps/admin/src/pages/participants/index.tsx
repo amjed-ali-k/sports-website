@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@sports/ui";
 import { ParticipantList } from "@/components/participants/participant-list";
@@ -6,10 +7,18 @@ import { Import, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function ParticipantsPage() {
-  const { data: participants = [] } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["participants"],
     queryFn: () => apiClient.getParticipants(),
   });
+
+  const participants = useMemo(
+    () => data?.map(({ participant, section }) => ({
+        ...participant,
+        sectionName: section.name,
+      })) ?? [],
+    [data]
+  );
 
   return (
     <div className="space-y-6">
@@ -30,7 +39,7 @@ export default function ParticipantsPage() {
           </Button>
         </div>
       </div>
-      <ParticipantList participants={participants.map((p) => p.participant)} />
+      <ParticipantList participants={participants} isLoading={isLoading} />
     </div>
   );
 }

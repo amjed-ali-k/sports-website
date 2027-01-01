@@ -3,6 +3,8 @@ import {
   sqliteTable,
   text,
   integer,
+  real,
+  index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
@@ -17,7 +19,8 @@ export const sections = sqliteTable("sections", {
     .notNull(),
   description: text("description"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const participants = sqliteTable("participants", {
@@ -39,13 +42,14 @@ export const participants = sqliteTable("participants", {
     .notNull(),
   updatedAt: text("updated_at")
     .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
+    .notNull()
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 type Cert = {
   certificateElements: {
     text?: string;
-    styles: {};
+    styles: Record<string, unknown>;
     variable?:
       | "name"
       | "eventName"
@@ -95,7 +99,8 @@ export const events = sqliteTable("events", {
     .default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at")
     .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
+    .default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const organizations = sqliteTable("organizations", {
@@ -107,7 +112,8 @@ export const organizations = sqliteTable("organizations", {
     .default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at")
     .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
+    .default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const items = sqliteTable("items", {
@@ -128,6 +134,13 @@ export const items = sqliteTable("items", {
     .references(() => events.id, { onDelete: "cascade" })
     .notNull(),
   maxParticipants: integer("max_participants"),
+  /** When it is due to start, as an ISO 8601 UTC string. */
+  startsAt: text("starts_at"),
+  venue: text("venue"),
+  /** How results are measured: `time` in seconds, `distance` in metres. */
+  markType: text("mark_type", { enum: ["time", "distance"] }),
+  /** Set once followers were told that it starts soon. */
+  reminderSentAt: text("reminder_sent_at"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$default(() => new Date()),
@@ -152,6 +165,13 @@ export const groupItems = sqliteTable("group_items", {
     .notNull(),
   minParticipants: integer("min_participants").notNull(),
   maxParticipants: integer("max_participants").notNull(),
+  /** When it is due to start, as an ISO 8601 UTC string. */
+  startsAt: text("starts_at"),
+  venue: text("venue"),
+  /** How results are measured: `time` in seconds, `distance` in metres. */
+  markType: text("mark_type", { enum: ["time", "distance"] }),
+  /** Set once followers were told that it starts soon. */
+  reminderSentAt: text("reminder_sent_at"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$default(() => new Date()),
@@ -180,6 +200,8 @@ export const groupResults = sqliteTable("group_results", {
     .notNull(),
   position: text("position", { enum: ["first", "second", "third"] }).notNull(),
   points: integer("points").notNull(),
+  /** The measured result, in the unit given by the item's `markType`. */
+  mark: real("mark"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$default(() => new Date()),
@@ -200,7 +222,8 @@ export const registrations = sqliteTable("registrations", {
     .notNull()
     .default("registered"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const results = sqliteTable("results", {
@@ -213,8 +236,11 @@ export const results = sqliteTable("results", {
     .references(() => registrations.id)
     .notNull(),
   points: integer("points").notNull(),
+  /** The measured result, in the unit given by the item's `markType`. */
+  mark: real("mark"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
-  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const admins = sqliteTable(
@@ -233,7 +259,8 @@ export const admins = sqliteTable(
       enum: ["rep", "manager", "controller", "super_admin"],
     }).notNull(),
     createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
-    updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
   },
   (table) => ({
     emailIdx: uniqueIndex("email_idx").on(table.email),
@@ -252,7 +279,8 @@ export const settings = sqliteTable("settings", {
     .default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at")
     .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
+    .default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
 
 export const certificates = sqliteTable("certificates", {
@@ -272,5 +300,50 @@ export const certificates = sqliteTable("certificates", {
     .default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at")
     .notNull()
+    .default(sql`CURRENT_TIMESTAMP`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
+});
+
+/** Browsers that asked for alerts on the public site. */
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  language: text("language", { enum: ["en", "ml"] }).notNull().default("en"),
+  createdAt: text("created_at")
+    .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
+});
+
+/** What each subscribed browser wants to hear about. */
+export const pushFollows = sqliteTable(
+  "push_follows",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    subscriptionId: integer("subscription_id")
+      .references(() => pushSubscriptions.id, { onDelete: "cascade" })
+      .notNull(),
+    subject: text("subject", {
+      enum: ["section", "participant", "item", "group-item"],
+    }).notNull(),
+    subjectId: integer("subject_id").notNull(),
+  },
+  (table) => [
+    uniqueIndex("push_follow_idx").on(
+      table.subscriptionId,
+      table.subject,
+      table.subjectId
+    ),
+    index("push_follow_subject_idx").on(table.subject, table.subjectId),
+  ]
+);
+
+/** Alerts waiting to be sent. A Worker may only make so many requests at once. */
+export const pushOutbox = sqliteTable("push_outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  subscriptionId: integer("subscription_id")
+    .references(() => pushSubscriptions.id, { onDelete: "cascade" })
+    .notNull(),
+  payload: text("payload").notNull(),
 });

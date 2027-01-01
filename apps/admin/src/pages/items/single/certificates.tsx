@@ -15,7 +15,7 @@ import { SectionName } from "@/components/section-name";
 import { useRegistrations } from "@/hooks/use-registrations";
 import { apiClient, Certificate } from "@/lib/api";
 import { useResultsForItem } from "@/hooks/use-results";
-import { first } from "radash";
+import { certificatePdf } from "@/lib/utils";
 import { useParams } from "react-router-dom";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
@@ -34,6 +34,7 @@ export function SingleItemCertificatesPage() {
   });
   const pCerts = _pcerts ? ("error" in _pcerts ? [] : _pcerts) : [];
   const item = useIndividualItem(itemId);
+  const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
 
   const handleDownload = async () => {
@@ -41,13 +42,16 @@ export function SingleItemCertificatesPage() {
     setDownloading(true);
     try {
       const links = pCerts.map((e) => ({
-        link: `${import.meta.env.VITE_CERTIFICATE_URL}/cert/${e.key}/image.svg`,
+        link: certificatePdf(e.key),
         ref: e.ref,
       }));
-      // download all svgs in parallel and wait for them to finish
+      // download all PDFs in parallel and wait for them to finish
       const res = await Promise.all(
         links.map((link) => ({
-          blob: fetch(link.link).then((res) => res.blob()),
+          blob: fetch(link.link).then((res) => {
+            if (!res.ok) throw new Error(`Status ${res.status}`);
+            return res.blob();
+          }),
           ref: link.ref,
         }))
       );
@@ -56,12 +60,17 @@ export function SingleItemCertificatesPage() {
       res.forEach(({ blob, ref }) => {
         const reg = registrations?.find((e) => e.registration.id === ref);
         const participant = reg?.participant;
-        zip.file(`${participant?.chestNo}-${participant?.fullName}.svg`, blob);
+        zip.file(`${participant?.chestNo}-${participant?.fullName}.pdf`, blob);
       });
       await zip.generateAsync({ type: "blob" }).then(function (content) {
         saveAs(content, `certificates-${item?.name}-${item?.gender}.zip`);
       });
-    } catch (error) {}
+    } catch {
+      toast({
+        title: "Downloading the certificates failed. Try again!",
+        variant: "destructive",
+      });
+    }
     setDownloading(false);
   };
 
@@ -82,7 +91,10 @@ ${links
   })
   .join("\n")}
 `;
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).then(
+      () => toast({ title: "Copied" }),
+      () => toast({ title: "Copying failed", variant: "destructive" })
+    );
   };
 
   if (isLoading) return <div>Loading...</div>;
@@ -183,7 +195,9 @@ const Row = ({
         : null,
   });
 
-  const rCert = _rcerts ? ("error" in _rcerts ? null : first(_rcerts)) : null;
+  const rCert = _rcerts ? ("error" in _rcerts
+      ? null
+      : _rcerts.find((c) => c.ref === result?.result.id)) : null;
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const pCertMutation = useMutation({
@@ -252,7 +266,11 @@ const Row = ({
       </TableCell>
       <TableCell>
         {!pCert ? (
-          <Button onClick={handleClick} size="sm">
+          <Button
+            onClick={handleClick}
+            size="sm"
+            disabled={pCertMutation.isPending}
+          >
             Generate
           </Button>
         ) : (
@@ -260,7 +278,8 @@ const Row = ({
             <Button asChild size="icon" variant="outline">
               <a
                 target="_blank"
-                href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg`}
+                rel="noreferrer"
+                href={certificatePdf(pCert.key)}
               >
                 <Eye className="size-4" />
               </a>
@@ -268,7 +287,8 @@ const Row = ({
             <Button asChild size="icon" variant="outline">
               <a
                 target="_blank"
-                href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg?bg=false`}
+                rel="noreferrer"
+                href={`${certificatePdf(pCert.key)}?bg=false`}
               >
                 <EyeClosed className="size-4" />
               </a>
@@ -281,6 +301,7 @@ const Row = ({
           !rCert ? (
             <Button
               onClick={handleResultClick}
+              disabled={rCertMutation.isPending}
               size="sm"
               className="capitalize"
             >
@@ -291,7 +312,8 @@ const Row = ({
               <Button asChild size="icon" variant="outline">
                 <a
                   target="_blank"
-                  href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg`}
+                rel="noreferrer"
+                  href={certificatePdf(rCert.key)}
                 >
                   <Eye className="size-4" />
                 </a>
@@ -299,7 +321,8 @@ const Row = ({
               <Button asChild size="icon" variant="outline">
                 <a
                   target="_blank"
-                  href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg?bg=false`}
+                rel="noreferrer"
+                  href={`${certificatePdf(rCert.key)}?bg=false`}
                 >
                   <EyeClosed className="size-4" />
                 </a>
@@ -307,6 +330,7 @@ const Row = ({
               <Button asChild size="icon" variant="outline">
                 <a
                   target="_blank"
+                rel="noreferrer"
                   href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}`}
                 >
                   <Link className="size-4" />

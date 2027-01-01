@@ -37,12 +37,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Badge } from "@sports/ui";
-import { useAuth, useRequireAuth } from "../lib/auth";
+import { useAuth, useRole } from "../lib/auth";
 import { apiClient } from "@/lib/api";
 
 const adminSchema = z.object({
   id: z.number().optional(),
-  email: z.string().email("Invalid email address"),
+  email: z.email("Invalid email address"),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
@@ -53,9 +53,11 @@ const adminSchema = z.object({
 
 type AdminFormValues = z.infer<typeof adminSchema>;
 
+const EMPTY_ADMIN: AdminFormValues = { email: "", name: "", role: "rep" };
+
 export default function AdminsPage() {
-  useRequireAuth("controller");
   const { admin: currentAdmin } = useAuth();
+  const isSuperAdmin = useRole("super_admin");
   const [isOpen, setIsOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<AdminFormValues | null>(
     null
@@ -65,9 +67,7 @@ export default function AdminsPage() {
 
   const form = useForm<AdminFormValues>({
     resolver: zodResolver(adminSchema),
-    defaultValues: {
-      role: "rep",
-    },
+    defaultValues: EMPTY_ADMIN,
   });
 
   const { data: admins, isLoading } = useQuery({
@@ -77,12 +77,13 @@ export default function AdminsPage() {
 
   const mutation = useMutation({
     mutationFn: async (values: AdminFormValues) => {
+      if (!editingAdmin?.id && !values.password) {
+        throw new Error("Password is required");
+      }
+      const { email, name, role, password = "" } = values;
       const res = editingAdmin?.id
-        ? await apiClient.updateAdmin(editingAdmin.id, values)
-        : await apiClient.createAdmin({
-            ...values,
-            password: values.password || "admin123",
-          });
+        ? await apiClient.updateAdmin(editingAdmin.id, { email, name, role })
+        : await apiClient.createAdmin({ email, name, role, password });
 
       if ("error" in res) {
         throw new Error(res.error);
@@ -92,9 +93,7 @@ export default function AdminsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admins"] });
-      setIsOpen(false);
-      setEditingAdmin(null);
-      form.reset();
+      handleOpenChange(false);
       toast({
         title: "Success",
         description: `Admin ${editingAdmin ? "updated" : "created"} successfully`,
@@ -108,6 +107,15 @@ export default function AdminsPage() {
       });
     },
   });
+
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    // Otherwise "Add Admin" would open the form of the admin edited last.
+    if (!open) {
+      setEditingAdmin(null);
+      form.reset(EMPTY_ADMIN);
+    }
+  };
 
   const onSubmit = (values: AdminFormValues) => {
     mutation.mutate(values);
@@ -125,13 +133,12 @@ export default function AdminsPage() {
         return "outline";
     }
   };
-  console.log();
 
   return (
     <div className="container mx-auto py-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Admins Management</h1>
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <Dialog open={isOpen} onOpenChange={handleOpenChange}>
           <DialogTrigger asChild>
             <Button>Add Admin</Button>
           </DialogTrigger>
@@ -153,7 +160,7 @@ export default function AdminsPage() {
                     <FormItem>
                       <FormLabel>Email</FormLabel>
                       <FormControl>
-                        <Input {...field} type="email" />
+                        <Input {...field} value={field.value ?? ""} type="email" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -168,7 +175,13 @@ export default function AdminsPage() {
                       <FormItem>
                         <FormLabel>Password</FormLabel>
                         <FormControl>
-                          <Input {...field} type="password" />
+                          <Input
+                            {...field}
+                            value={field.value ?? ""}
+                            type="password"
+                            required
+                            autoComplete="new-password"
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -183,7 +196,7 @@ export default function AdminsPage() {
                     <FormItem>
                       <FormLabel>Name</FormLabel>
                       <FormControl>
-                        <Input {...field} />
+                        <Input {...field} value={field.value ?? ""} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -198,7 +211,7 @@ export default function AdminsPage() {
                       <FormLabel>Role</FormLabel>
                       <Select
                         onValueChange={field.onChange}
-                        value={field.value}
+                        value={field.value ?? ""}
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -207,6 +220,11 @@ export default function AdminsPage() {
                           <SelectItem value="rep">Rep</SelectItem>
                           <SelectItem value="manager">Manager</SelectItem>
                           <SelectItem value="controller">Controller</SelectItem>
+                          {isSuperAdmin && (
+                            <SelectItem value="super_admin">
+                              Super admin
+                            </SelectItem>
+                          )}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -214,7 +232,11 @@ export default function AdminsPage() {
                   )}
                 />
 
-                <Button type="submit" className="w-full">
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={mutation.isPending}
+                >
                   {editingAdmin ? "Update" : "Create"} Admin
                 </Button>
               </form>
@@ -239,17 +261,19 @@ export default function AdminsPage() {
               <TableCell>{admin.email}</TableCell>
               <TableCell>
                 <Badge variant={getRoleBadgeVariant(admin.role)}>
-                  {admin.role}
+                  {admin.role.replace("_", " ")}
                 </Badge>
               </TableCell>
               <TableCell>
-                {currentAdmin?.id !== admin.id && (
+                {currentAdmin?.id !== admin.id &&
+                  (isSuperAdmin || admin.role !== "super_admin") && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setEditingAdmin(admin);
-                      form.reset(admin);
+                      const { id, email, name, role } = admin;
+                      setEditingAdmin({ id, email, name, role });
+                      form.reset({ id, email, name, role });
                       setIsOpen(true);
                     }}
                   >

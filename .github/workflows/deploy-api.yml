@@ -21,9 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
       - run: bun run build --filter @sports/api
+      - run: bun run test --filter @sports/api
         
+      # CERT_KEY must match the key of the certificate service. The fallback is
+      # public: set the CERT_KEY secret here and the same key there.
       - name: Create wrangler.toml
         run: |
           cat > apps/api/wrangler.toml << EOF
@@ -36,8 +42,14 @@ jobs:
           JWT_SECRET = "${{ secrets.JWT_SECRET }}"
           IMGBB_API_KEY = "${{ secrets.IMGBB_API_KEY }}"
           CERT_API="https://cert-gen.pages.dev"
-          CERT_KEY = "my-super-secret-key"
-          
+          CERT_KEY = "${{ secrets.CERT_KEY || 'my-super-secret-key' }}"
+          VAPID_PUBLIC_KEY = "${{ secrets.VAPID_PUBLIC_KEY }}"
+          VAPID_PRIVATE_KEY = "${{ secrets.VAPID_PRIVATE_KEY }}"
+          VAPID_SUBJECT = "${{ secrets.VAPID_SUBJECT }}"
+
+          [triggers]
+          crons = ["* * * * *"]
+
           [[d1_databases]]
           binding = "DB"
           database_name = "${{ matrix.database_name }}"

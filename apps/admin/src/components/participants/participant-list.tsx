@@ -1,30 +1,29 @@
 import { Avatar, AvatarFallback, AvatarImage, Button } from "@sports/ui";
 import { formatDate } from "@/lib/utils";
-import { DataTable, DataTableColumnHeader } from "@sports/ui";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDef,
+} from "@sports/ui";
 
 import type { Participant } from "@sports/api";
-import { useQuery } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { apiClient } from "@/lib/api";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Edit } from "lucide-react";
 
+export type ParticipantRow = Participant & { sectionName: string };
+
 interface ParticipantListProps {
-  participants: Participant[];
+  /** Keep this stable between renders. */
+  participants: ParticipantRow[];
+  isLoading?: boolean;
 }
 
-export function ParticipantList({ participants }: ParticipantListProps) {
-  const { data: sections = [] } = useQuery({
-    queryKey: ["sections"],
-    queryFn: () => apiClient.getSections(),
-  });
-
-  const getSectionName = (sectionId: number) => {
-    return sections.find((s) => s.id === sectionId)?.name || "Unknown";
-  };
-
-  const columns = useMemo<ColumnDef<(typeof participants)[0]>[]>(
+export function ParticipantList({
+  participants,
+  isLoading,
+}: ParticipantListProps) {
+  const columns = useMemo<DataTableColumnDef<ParticipantRow>[]>(
     () => [
       {
         accessorKey: "fullName",
@@ -68,11 +67,10 @@ export function ParticipantList({ participants }: ParticipantListProps) {
         ),
       },
       {
-        accessorKey: "sectionId",
+        accessorKey: "sectionName",
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Section" />
         ),
-        cell: ({ row }) => getSectionName(row.original.sectionId),
       },
       {
         accessorKey: "createdAt",
@@ -83,7 +81,8 @@ export function ParticipantList({ participants }: ParticipantListProps) {
         ),
       },
       {
-        accessorKey: "id",
+        id: "actions",
+        enableGlobalFilter: false,
         cell: ({ row }) => (
           <Button size="icon" variant="ghost" asChild>
             <Link to={`edit/${row.original.id}`}>
@@ -91,17 +90,15 @@ export function ParticipantList({ participants }: ParticipantListProps) {
             </Link>
           </Button>
         ),
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Actions" />
-        ),
+        header: "Actions",
       },
     ],
-    [sections]
+    []
   );
 
   return (
     <div className="">
-      <DataTable filterPlaceholder="Search Participants" columns={columns} data={participants} />
+      <DataTable filterPlaceholder="Search Participants" columns={columns} data={participants} isLoading={isLoading} />
     </div>
   );
 }

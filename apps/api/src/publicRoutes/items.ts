@@ -1,6 +1,5 @@
 import {
   items,
-  events,
   registrations,
   participants,
   results,
@@ -9,12 +8,22 @@ import {
   groupItems,
 } from "@sports/database";
 import { eq, sql } from "drizzle-orm";
-import { hono } from "../lib/api";
+import { hono, toId } from "../lib/api";
+import { getProgram } from "../lib/programs";
 
 export const publicItemsRouter = hono()
+  .get("/program/:kind{individual|group}/:itemId", async (c) => {
+    const program = await getProgram(
+      c.get("db"),
+      c.req.param("kind") === "group" ? "group" : "individual",
+      toId(c.req.param("itemId"))
+    );
+    if (!program) return c.json({ error: "Item not found" }, 404);
+    return c.json(program);
+  })
   .get("/all/individual/:eventId", async (c) => {
     const db = c.get("db");
-    const eventId = Number(c.req.param("eventId"));
+    const eventId = toId(c.req.param("eventId"));
     const allItems = await db
       .select({
         item: items,
@@ -31,7 +40,7 @@ export const publicItemsRouter = hono()
   })
   .get("/all/group/:eventId", async (c) => {
     const db = c.get("db");
-    const eventId = Number(c.req.param("eventId"));
+    const eventId = toId(c.req.param("eventId"));
     const allGroupItems = await db
       .select({
         item: groupItems,
@@ -52,7 +61,7 @@ export const publicItemsRouter = hono()
   })
   .get("/participants/individual/:itemId", async (c) => {
     const db = c.get("db");
-    const itemId = Number(c.req.param("itemId"));
+    const itemId = toId(c.req.param("itemId"));
     const allParticipants = await db
       .select({
         registrations,
@@ -75,7 +84,7 @@ export const publicItemsRouter = hono()
   })
   .get("/participants/group/:itemId", async (c) => {
     const db = c.get("db");
-    const itemId = Number(c.req.param("itemId"));
+    const itemId = toId(c.req.param("itemId"));
     const allParticipants = await db
       .select()
       .from(groupRegistrations)

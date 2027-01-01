@@ -16,7 +16,7 @@ export const singleCertTemplate = z
     certificateElements: z.array(
       z.object({
         text: z.string().optional(),
-        styles: z.object({}).passthrough(),
+        styles: z.looseObject({}),
         variable: z.enum([
           "name",
           "eventName",
@@ -33,19 +33,21 @@ export const singleCertTemplate = z
     width: z.number(),
     fonts: z.array(z.string()),
     certificateBackground: z.string().optional(),
+    issuer: z.string().optional(),
+    issuerDescription: z.string().optional(),
   })
   .optional();
 
-const eventSchema = z.object({
-  participationCertificate: z.string().optional(),
-  participationBg: z.string().optional(),
-  firstPrizeCertificate: z.string().optional(),
-  firstPrizeCertificateBg: z.string().optional(),
-  secondPrizeCertificate: z.string().optional(),
-  secondPrizeCertificateBg: z.string().optional(),
-  thirdPrizeCertificate: z.string().optional(),
-  thirdPrizeCertificateBg: z.string().optional(),
-});
+type CertificateField =
+  | "participationCertificate"
+  | "firstPrizeCertificate"
+  | "secondPrizeCertificate"
+  | "thirdPrizeCertificate";
+type BackgroundField =
+  | "participationBg"
+  | "firstPrizeCertificateBg"
+  | "secondPrizeCertificateBg"
+  | "thirdPrizeCertificateBg";
 
 export const CertificateInput = ({
   label,
@@ -53,18 +55,10 @@ export const CertificateInput = ({
   bgName,
 }: {
   label: string;
-  name:
-    | "participationCertificate"
-    | "firstPrizeCertificate"
-    | "secondPrizeCertificate"
-    | "thirdPrizeCertificate";
-  bgName:
-    | "participationBg"
-    | "firstPrizeCertificateBg"
-    | "secondPrizeCertificateBg"
-    | "thirdPrizeCertificateBg";
+  name: CertificateField;
+  bgName: BackgroundField;
 }) => {
-  const form = useFormContext<z.infer<typeof eventSchema>>();
+  const form = useFormContext<Partial<Record<CertificateField | BackgroundField, string>>>();
 
   return (
     <div className="grid gap-y-2 border p-4 rounded-md bg-slate-50/40">

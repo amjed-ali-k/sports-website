@@ -5,13 +5,39 @@ import { Alert, AlertDescription } from "@sports/ui";
 import { Upload } from "lucide-react";
 import Papa from "papaparse";
 
-interface CSVRow {
+export interface CSVRow {
   fullName: string;
-  sectionId: string;
-  semester: string;
-  gender: string;
+  sectionId: number;
+  batch: string;
+  gender: "male" | "female";
+  no: string;
   avatar?: string;
+  chestNo?: string;
 }
+
+const REQUIRED_FIELDS = ["fullName", "sectionId", "batch", "gender", "no"];
+
+const parseRow = (row: Record<string, string | undefined>): CSVRow | null => {
+  const text = (field: string) => row[field]?.trim() ?? "";
+  const sectionId = Number(text("sectionId"));
+  const gender = text("gender").toLowerCase();
+  if (
+    REQUIRED_FIELDS.some((field) => !text(field)) ||
+    !Number.isInteger(sectionId) ||
+    (gender !== "male" && gender !== "female")
+  ) {
+    return null;
+  }
+  return {
+    fullName: text("fullName"),
+    sectionId,
+    batch: text("batch"),
+    gender,
+    no: text("no"),
+    avatar: text("avatar") || undefined,
+    chestNo: text("chestNo") || undefined,
+  };
+};
 
 interface CSVImportFormProps {
   onImport: (data: CSVRow[]) => void;
@@ -26,37 +52,39 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    Papa.parse(file, {
+    // Lets the same file be picked again once it has been corrected.
+    event.target.value = "";
+
+    Papa.parse<Record<string, string | undefined>>(file, {
       header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        const requiredFields = ["fullName", "no", "sectionId"];
-        const headers = Object.keys(results.data[0] || {});
-
-        const missingFields = requiredFields.filter(
-          (field) => !headers.includes(field),
+      skipEmptyLines: "greedy",
+      transformHeader: (header) => header.trim(),
+      complete: ({ data, meta }) => {
+        const missingFields = REQUIRED_FIELDS.filter(
+          (field) => !meta.fields?.includes(field)
         );
-
         if (missingFields.length > 0) {
           setError(`Missing required fields: ${missingFields.join(", ")}`);
           return;
         }
 
-        const validData = results.data.filter((row: any) => {
-          return (
-            row.fullName && row.sectionId &&
-            row.no &&
-            ["male", "female"].includes(row.gender.toLowerCase())
+        const rows = data.map(parseRow);
+        // +2: rows are counted from 1 and the first line holds the headers.
+        const invalidLines = rows.flatMap((row, i) => (row ? [] : [i + 2]));
+        if (invalidLines.length > 0) {
+          setError(
+            `Nothing was imported. Fix the data on line ${invalidLines.join(", ")}`
           );
-        }).map((k: any) => ({...k, sectionId: parseInt(k.sectionId)}));
-
-        if (validData.length === 0) {
-          setError("No valid data found in CSV");
+          return;
+        }
+        const validRows = rows.filter((row) => row !== null);
+        if (validRows.length === 0) {
+          setError("No data found in CSV");
           return;
         }
 
         setError("");
-        onImport(validData as CSVRow[]);
+        onImport(validRows);
       },
       error: () => {
         setError("Failed to parse CSV file");
@@ -94,12 +122,14 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
         <ul className="list-disc list-inside mt-2">
           <li>fullName (required)</li>
           <li>sectionId (required, number)</li>
-          <li>batch (optional)</li>
+          <li>batch (required)</li>
           <li>gender (required, 'male' or 'female')</li>
-          <li>no (unique identification number like registration no or adminsion number)</li>
+          <li>
+            no (required, unique identification number like registration no or
+            admission number)
+          </li>
           <li>avatar (optional, URL)</li>
-          <li>chestNo (optional)</li>
-          <li>no (unique identification number like registration no or adminsion number)</li>
+          <li>chestNo (optional, generated if left blank)</li>
         </ul>
       </div>
     </div>

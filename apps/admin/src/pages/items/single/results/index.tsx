@@ -30,6 +30,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { apiClient } from "@/lib/api";
+import { formatMark, parseMark } from "@/lib/mark";
+import { MarkInput } from "@/components/mark-input";
 import { EmptyState } from "@/components/empty-state";
 import { Award, Trash } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -45,6 +47,7 @@ type ResultFormValues = z.infer<typeof resultSchema>;
 
 export function ItemResultsPage() {
   const [isOpen, setIsOpen] = useState(false);
+  const [mark, setMark] = useState("");
   const { itemId } = useParams();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -77,14 +80,19 @@ export function ItemResultsPage() {
 
   const { results, isLoading: resultsLoading } = useResults();
 
+  const markType = currentItem?.markType;
+  const markValue = mark.trim() && markType ? parseMark(mark, markType) : null;
+  const markIsInvalid = markValue === undefined;
+
   const mutation = useMutation({
     mutationFn: async (values: ResultFormValues) => {
       const res = await apiClient.createResult({
         ...values,
         itemId: Number(itemId),
+        mark: markValue,
       });
       if ("error" in res) {
-        throw new Error("Failed to save result");
+        throw new Error(res.error);
       } else {
         return res;
       }
@@ -93,6 +101,7 @@ export function ItemResultsPage() {
       queryClient.invalidateQueries({ queryKey: ["results"] });
       setIsOpen(false);
       form.reset();
+      setMark("");
       toast({
         title: "Success",
         description: "Result added successfully",
@@ -116,6 +125,7 @@ export function ItemResultsPage() {
       });
       return;
     }
+    if (markIsInvalid) return;
     mutation.mutate(values);
   };
 
@@ -129,10 +139,23 @@ export function ItemResultsPage() {
       });
       return;
     }
-    const res = await apiClient.deleteResult(id);
-    if ("success" in res)
-      queryClient.invalidateQueries({ queryKey: ["results"] });
+    if (!window.confirm("Delete this result?")) return;
+    try {
+      await apiClient.deleteResult(id);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description:
+          error instanceof Error ? error.message : "Failed to delete result",
+        variant: "destructive",
+      });
+    }
+    queryClient.invalidateQueries({ queryKey: ["results"] });
+    queryClient.invalidateQueries({ queryKey: ["certificates"] });
   };
+
+  const itemResults =
+    results?.filter(({ result }) => result.itemId === Number(itemId)) ?? [];
 
   const isLoading = itemsLoading;
   if (isLoading) return <div>Loading...</div>;
@@ -163,7 +186,7 @@ export function ItemResultsPage() {
                         <FormLabel>Position</FormLabel>
                         <Select
                           onValueChange={field.onChange}
-                          value={field.value}
+                          value={field.value ?? ""}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Select position" />
@@ -190,7 +213,7 @@ export function ItemResultsPage() {
                             onValueChange={(value) =>
                               field.onChange(parseInt(value))
                             }
-                            value={field.value?.toString()}
+                            value={field.value?.toString() ?? ""}
                           >
                             <SelectTrigger>
                               <SelectValue placeholder="Select participant" />
@@ -224,6 +247,13 @@ export function ItemResultsPage() {
                     }}
                   />
 
+                  <MarkInput
+                    type={markType}
+                    value={mark}
+                    onChange={setMark}
+                    invalid={markIsInvalid}
+                  />
+
                   <Button
                     type="submit"
                     className="w-full"
@@ -246,6 +276,7 @@ export function ItemResultsPage() {
             <TableHead>Chest No</TableHead>
             <TableHead>Section</TableHead>
             <TableHead>Points</TableHead>
+            {markType && <TableHead>Result</TableHead>}
             {isManager && <TableHead>Action</TableHead>}
           </TableRow>
         </TableHeader>
@@ -255,32 +286,30 @@ export function ItemResultsPage() {
               {Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
                   <TableCell>
-                    <div className="h-4 w-16 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-16 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-32 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-32 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-12 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-12 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-24 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-24 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   <TableCell>
-                    <div className="h-4 w-12 animate-pulse rounded bg-muted"></div>
+                    <div className="h-4 w-12 animate-pulse rounded-sm bg-muted"></div>
                   </TableCell>
                   {isManager && (
                     <TableCell>
-                      <div className="h-4 w-12 animate-pulse rounded bg-muted"></div>
+                      <div className="h-4 w-12 animate-pulse rounded-sm bg-muted"></div>
                     </TableCell>
                   )}
                 </TableRow>
               ))}
             </>
-          ) : results?.length ? (
-            results
-              ?.filter(({ result }) => result.itemId === Number(itemId))
-              .map(({ result, participant }) => (
+          ) : itemResults.length ? (
+            itemResults.map(({ result, participant }) => (
                 <TableRow key={result.id}>
                   <TableCell className="capitalize">
                     {result.position}
@@ -295,10 +324,14 @@ export function ItemResultsPage() {
                     }
                   </TableCell>
                   <TableCell>{result.points}</TableCell>
+                  {markType && (
+                    <TableCell>{formatMark(result.mark, markType)}</TableCell>
+                  )}
                   {isManager && (
                     <TableCell>
                       <Button
                         variant="destructive"
+                        aria-label="Delete result"
                         onClick={() => handleDelete(result.id)}
                       >
                         <Trash className="h-4 w-4" />
@@ -309,11 +342,11 @@ export function ItemResultsPage() {
               ))
           ) : (
             <TableRow>
-              <TableCell colSpan={5} className="h-96">
+              <TableCell colSpan={6} className="h-96">
                 <EmptyState
                   icon={Award}
                   title="No results found"
-                  description="Get started by creating your first section."
+                  description="Results will be listed here once they are added."
                 />
               </TableCell>
             </TableRow>

@@ -27,8 +27,8 @@ import { useEffect } from "react";
 
 const formSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
-  sectionId: z.coerce.number().min(1, "Section is required"),
-  batch: z.string(),
+  sectionId: z.number().min(1, "Section is required"),
+  batch: z.string().min(1, "Batch is required"),
   gender: z.enum(["male", "female"]),
   avatar: z.string().nullish(),
   no: z.string().nullish(),
@@ -59,29 +59,27 @@ export const EditParticipantsPage = () => {
     resolver: zodResolver(formSchema),
   });
 
+  const { reset } = form;
   useEffect(() => {
-    if (participant) {
-      form.reset(participant);
-    }
-  }, [participant]);
+    if (participant) reset(participant);
+  }, [participant, reset]);
 
   const { toast } = useToast();
 
-  const createParticipant = useMutation({
+  const updateParticipant = useMutation({
     mutationFn: (data: ParticipantFormValues) =>
       apiClient.updateParticipant(Number(participantId), data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["participants"] });
-      form.reset();
       toast({
         title: "Success",
-        description: "participant has been created successfully.",
+        description: "participant has been updated successfully.",
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to create participant. Please try again.",
+        description: error.message,
         variant: "destructive",
       });
     },
@@ -110,7 +108,7 @@ export const EditParticipantsPage = () => {
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit((data) =>
-                createParticipant.mutate(data)
+                updateParticipant.mutate(data)
               )}
               className="space-y-6"
             >
@@ -121,7 +119,11 @@ export const EditParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Full Name</FormLabel>
                     <FormControl>
-                      <Input placeholder="John Doe" {...field} />
+                      <Input
+                        placeholder="John Doe"
+                        {...field}
+                        value={field.value ?? ""}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -137,9 +139,9 @@ export const EditParticipantsPage = () => {
                       <Input placeholder="23424" {...field} value={field.value || ""} />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Enter the unique identification number. Eg. Admisson no,
+                      Enter the unique identification number. Eg. Admission no,
                       Registration No etc. It can be used to identify
-                      participatns in later events.
+                      participants in later events.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -172,8 +174,8 @@ export const EditParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Section</FormLabel>
                     <Select
-                      onValueChange={field.onChange}
-                      value={field.value?.toString()}
+                      onValueChange={(value) => field.onChange(Number(value))}
+                      value={field.value?.toString() ?? ""}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -208,12 +210,16 @@ export const EditParticipantsPage = () => {
                   <FormItem>
                     <FormLabel>Batch</FormLabel>
                     <FormControl>
-                      <Input placeholder="EL2024" {...field} />
+                      <Input
+                        placeholder="EL2024"
+                        {...field}
+                        value={field.value ?? ""}
+                      />
                     </FormControl>
                     <FormDescription className="text-xs">
                       Enter the code of batch. Using codes with{" "}
                       <span className="font-bold">passout year </span>
-                      will better. It can be used to identify participatns in
+                      will better. It can be used to identify participants in
                       later events.
                     </FormDescription>
                     <FormMessage />
@@ -227,7 +233,7 @@ export const EditParticipantsPage = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Gender</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select gender" />
@@ -248,7 +254,7 @@ export const EditParticipantsPage = () => {
                 name="avatar"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Logo</FormLabel>
+                    <FormLabel>Photo</FormLabel>
                     <FormControl>
                       <div>
                         {field.value && (
@@ -269,9 +275,9 @@ export const EditParticipantsPage = () => {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={createParticipant.isPending}
+                disabled={updateParticipant.isPending}
               >
-                {createParticipant.isPending
+                {updateParticipant.isPending
                   ? "Editing..."
                   : "Edit participant"}
               </Button>
