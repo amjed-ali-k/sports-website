@@ -55,43 +55,42 @@ export const ScreenPage = () => {
 
       <div className="flex min-h-0 grow flex-col gap-[3vh] landscape:flex-row">
         <ol className="divide-paper flex min-h-[50vh] flex-[2] flex-col divide-y">
-          {standings?.map(({ section, points, groupPoints }) => (
-            <li
-              key={section.id}
-              aria-label={t.laneLabel(section.name, points, groupPoints)}
-              className="relative flex min-h-0 flex-1 items-center"
-            >
-              <span
-                className="lane-band absolute inset-y-0 left-0 min-w-[1.5vw]"
-                style={{
-                  background: section.base,
-                  width: most ? `${(points / most) * 74}%` : 0,
-                }}
+          {standings?.map(({ section, points, groupPoints }) => {
+            const name = (
+              <span className="display absolute inset-y-0 left-0 flex w-[74cqw] items-center px-[2cqw] text-[min(9vh,8cqw)]">
+                <span className="truncate">{section.short}</span>
+              </span>
+            );
+            return (
+              <li
+                key={section.id}
+                aria-label={t.laneLabel(section.name, points, groupPoints)}
+                className="@container relative flex min-h-0 flex-1 items-center justify-end"
               >
+                {name}
+                {/* Covers the name with a copy in the colour that is readable on the band. */}
                 <span
-                  className="lane-band absolute inset-y-0 right-0"
+                  aria-hidden
+                  className="lane-band absolute inset-y-0 left-0 min-w-[1.5cqw] overflow-hidden"
                   style={{
-                    background: section.deep,
-                    width: points ? `${(groupPoints / points) * 100}%` : 0,
+                    background: section.base,
+                    color: section.text,
+                    width: most ? `${(points / most) * 74}%` : 0,
                   }}
-                />
-              </span>
-              <span
-                className="display relative truncate pl-[3vw] text-[min(9vh,6vw)]"
-                style={{
-                  // A short band is behind only part of the name.
-                  color: most && points / most > 0.62 ? section.text : undefined,
-                  marginLeft:
-                    most && points / most > 0.62 ? 0 : `${most ? (points / most) * 74 : 0}%`,
-                }}
-              >
-                {section.short}
-              </span>
-              <span className="display absolute right-0 text-[min(15vh,11vw)] font-extrabold">
-                {points}
-              </span>
-            </li>
-          ))}
+                >
+                  <span
+                    className="lane-band absolute inset-y-0 right-0"
+                    style={{
+                      background: section.deep,
+                      width: points ? `${(groupPoints / points) * 100}%` : 0,
+                    }}
+                  />
+                  {name}
+                </span>
+                <span className="display text-[min(15vh,13cqw)] font-extrabold">{points}</span>
+              </li>
+            );
+          })}
         </ol>
 
         <div className="flex min-h-0 flex-1 flex-col gap-[3vh] overflow-hidden">
