@@ -55,8 +55,163 @@
 .lane-band {
   transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/*
+ * The start page. Its event is a race: all departments set off together at one
+ * pace, each stops at its points, and as the leader crosses the line its colour
+ * takes the page. Everything is where it belongs without the animations, which
+ * only say where it comes from.
+ */
+@property --points {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.runner {
+  /* The label needs its own room past the line. */
+  width: calc((100% - 68px) * var(--share));
+  position: relative;
+  height: 100%;
+}
+.finish {
+  position: absolute;
+  inset-block: -4px;
+  right: 67px;
+  width: 2px;
+  background: var(--color-paper);
+  opacity: 0.3;
+}
+.count {
+  counter-reset: points var(--points);
+  transition: --points 700ms linear;
+}
+.count::after {
+  content: counter(points);
+}
+/* The leader's colour, with the bend of a running track in it. */
+.flood {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    /* Ends the track before it runs behind the text. */
+    radial-gradient(circle at 100% 0, transparent 90px, var(--base) 260px),
+    repeating-radial-gradient(
+      circle at 100% 0,
+      transparent 0 26px,
+      var(--deep) 26.5px 28.5px,
+      transparent 29px
+    ),
+    var(--base);
+}
+.live-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .race {
+    --start: 250ms;
+    --race: 1100ms;
+    --won: calc(var(--start) + var(--race));
+    /* White until the colour is behind it: on a light one the text is dark. */
+    animation: on-ink calc(var(--won) + 200ms);
+  }
+  .race .runner {
+    animation: run calc(var(--race) * var(--share)) linear var(--start) backwards;
+  }
+  .race .count {
+    animation: count calc(var(--race) * var(--share)) linear var(--start) backwards;
+  }
+  .race .finish {
+    animation: cross 500ms ease-out var(--won);
+  }
+  .race .flood {
+    animation: flood 800ms cubic-bezier(0.3, 0, 0.2, 1) calc(var(--won) - 60ms) backwards;
+  }
+  .lay {
+    animation: lay 450ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: currentColor;
+    animation: live 1.8s ease-out infinite;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .lane-band {
+  .lane-band,
+  .count {
     transition: none;
   }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@keyframes on-ink {
+  from,
+  to {
+    color: var(--color-paper);
+  }
+}
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes count {
+  from {
+    --points: 0;
+  }
+}
+@keyframes cross {
+  from {
+    opacity: 1;
+    transform: scale(3, 1.15);
+  }
+}
+@keyframes flood {
+  from {
+    clip-path: circle(0 at calc(100% - 100px) 68%);
+  }
+  to {
+    clip-path: circle(150% at calc(100% - 100px) 68%);
+  }
+}
+@keyframes lay {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes live {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+/* From the bars of the start page to the scoreboard of the event, and back. */
+.scoreboard {
+  view-transition-name: scoreboard;
+}
+::view-transition-group(scoreboard) {
+  animation-duration: 450ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+::view-transition-old(scoreboard),
+::view-transition-new(scoreboard) {
+  height: 100%;
+  object-fit: fill;
 }

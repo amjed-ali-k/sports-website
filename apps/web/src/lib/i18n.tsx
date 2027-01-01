@@ -32,6 +32,8 @@ const en = {
   ended: (date: string) => `Ended ${date}`,
   leads: (a: string, b: string, points: number) =>
     `${a} leads ${b} by ${points} ${points === 1 ? "point" : "points"}.`,
+  won: (name: string, points: number) =>
+    `${name} won by ${points} ${points === 1 ? "point" : "points"}.`,
   level: (names: string) => `${names} are level at the top.`,
   noResultsShort: "No results yet.",
   seeLive: "See live scores",
@@ -203,6 +205,7 @@ const ml: Strings = {
   starts: (date) => `${date} തുടങ്ങും`,
   ended: (date) => `${date} സമാപിച്ചു`,
   leads: (a, b, points) => `${b}-നേക്കാൾ ${points} പോയിന്റ് മുന്നിലാണ് ${a}.`,
+  won: (name, points) => `${points} പോയിന്റ് വ്യത്യാസത്തിൽ ${name} ജേതാക്കൾ.`,
   level: (names) => `${names} ഒപ്പത്തിനൊപ്പം മുന്നിൽ.`,
   noResultsShort: "ഫലങ്ങൾ വന്നിട്ടില്ല.",
   seeLive: "തത്സമയ സ്കോർ കാണുക",

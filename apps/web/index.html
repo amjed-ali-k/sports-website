@@ -7,6 +7,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="theme-color" content="#ffffff" />
+    <!-- Every page needs these. Without this they would wait for the script. -->
+    <link rel="preload" href="/node_modules/@fontsource-variable/anek-latin/files/anek-latin-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="%VITE_API_URL%/public/envts" as="fetch" crossorigin />
+    <link rel="preload" href="%VITE_API_URL%/public/sections" as="fetch" crossorigin />
     <title>Points Table - GPTC Perinthalmanna | Live College Event Scores</title>
 
     <!-- Primary Meta Tags -->
