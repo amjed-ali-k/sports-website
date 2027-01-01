@@ -158,11 +158,14 @@ const Featured = ({ event }: { event: Event }) => {
       style={{ color: colors.text }}
     >
       {hasPoints && (
-        <span
-          aria-hidden="true"
-          className="flood"
-          style={{ "--base": colors.base, "--deep": leader.section.deep } as CSSProperties}
-        />
+        <>
+          <span
+            aria-hidden="true"
+            className="flood"
+            style={{ "--base": colors.base, "--deep": leader.section.deep } as CSSProperties}
+          />
+          <span aria-hidden="true" className="wave" />
+        </>
       )}
       <p className="flex justify-between gap-3 text-[15px] leading-tight font-semibold">
         {phase === "live" ? (
@@ -199,7 +202,7 @@ const Featured = ({ event }: { event: Event }) => {
                   className="runner lane-band"
                   style={{ "--share": Math.max(0.02, points / leader.points) } as CSSProperties}
                 >
-                  <span className="block h-full" style={{ background: section.base }} />
+                  <span className="band" style={{ background: section.base }} />
                   <span className="display numeric absolute top-0.5 left-full flex gap-1.5 pl-2 text-[18px]">
                     {section.code}
                     <span className="count" style={{ "--points": points } as CSSProperties} />
