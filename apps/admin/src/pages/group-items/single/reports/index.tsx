@@ -1,18 +1,17 @@
 import { Link } from "react-router-dom";
 import { Button } from "@sports/ui";
+import { SectionHeading } from "@/components/page";
 
-export const GroupItemReportsPage = () => {
-  return (
-    <div>
-        <div className="flex gap-4 mt-4">
-        <Button size="lg" asChild className="px-16 text-lg py-12">
-          <Link to="registration">Registration Report</Link>
-        </Button>
-        <Button size="lg" asChild className="px-16 text-lg py-12">
-          <Link to="results">Result Report</Link>
-        </Button>
-      
-      </div>
+export const GroupItemReportsPage = () => (
+  <>
+    <SectionHeading title="Reports" />
+    <div className="flex flex-wrap gap-3">
+      <Button size="lg" asChild>
+        <Link to="registration">Entry list</Link>
+      </Button>
+      <Button size="lg" asChild>
+        <Link to="results">Results</Link>
+      </Button>
     </div>
-  );
-};
+  </>
+);

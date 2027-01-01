@@ -7,6 +7,7 @@ import type {
   Registration,
   Result,
 } from "@sports/api";
+import type { Design } from "@/certificates";
 
 export const TOKEN_KEY = "sports_admin_token";
 
@@ -31,8 +32,11 @@ const apiFetch: typeof fetch = async (input, init) => {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   const body = await response.json().catch(() => null);
-  throw new Error(
-    body?.error || body?.message || `Request failed (${response.status})`
+  throw Object.assign(
+    new Error(
+      body?.error || body?.message || `Request failed (${response.status})`
+    ),
+    { status: response.status }
   );
 };
 
@@ -52,10 +56,79 @@ class ApiClient {
     return response.json();
   }
 
-  // Participants
-  async getParticipants() {
-    const response = await this.client.api.participants.$get({});
+  // Scores
+  async getPrograms() {
+    return (await this.client.api.scores.$get({})).json();
+  }
+
+  async getSheet(kind: "item" | "group-item", id: number) {
+    const response = await this.client.api.scores[":kind"][":id"].$get({
+      param: { kind, id: id.toString() },
+    });
     return response.json();
+  }
+
+  async saveSheet(
+    kind: "item" | "group-item",
+    id: number,
+    json: {
+      revision: number;
+      status?: "scheduled" | "on-going" | "finished";
+      entries: {
+        id: number;
+        attendance: "registered" | "participated" | "not_participated" | null;
+        place: "first" | "second" | "third" | null;
+        mark: number | null;
+      }[];
+    }
+  ) {
+    const response = await this.client.api.scores[":kind"][":id"].$put({
+      param: { kind, id: id.toString() },
+      json,
+    });
+    const sheet = await response.json();
+    // Errors have thrown already. This is for the types.
+    if ("error" in sheet) throw new Error(sheet.error);
+    return sheet;
+  }
+
+  // Activity
+  async getActivity(query: { before?: string; adminId?: string; entity?: string }) {
+    return (await this.client.api.activity.$get({ query })).json();
+  }
+
+  async getActivityAdmins() {
+    return (await this.client.api.activity.admins.$get({})).json();
+  }
+
+  // Participants
+  /** Everyone, with their chest numbers in the event. */
+  async getParticipants(eventId?: number) {
+    const response = await this.client.api.participants.$get({
+      query: { eventId: eventId?.toString() },
+    });
+    return response.json();
+  }
+
+  async setChestNumber(eventId: number, participantId: number, chestNo: string) {
+    const response = await this.client.api["chest-numbers"][":eventId"][
+      ":participantId"
+    ].$put({
+      param: { eventId: eventId.toString(), participantId: participantId.toString() },
+      json: { chestNo },
+    });
+    return response.json();
+  }
+
+  async copyChestNumbers(eventId: number, from: number, replace: boolean) {
+    const response = await this.client.api["chest-numbers"][":eventId"].copy.$post({
+      param: { eventId: eventId.toString() },
+      json: { from, replace },
+    });
+    return response.json() as Promise<{
+      same: number;
+      different: { name: string; wanted: string; chestNo: string | null }[];
+    }>;
   }
 
   async getParticipant(id: number) {
@@ -69,7 +142,10 @@ class ApiClient {
     data: Omit<
       Participant,
       "id" | "organizationId" | "createdAt" | "updatedAt"
-    >
+    > & {
+      /** Gives them a number in this event: `chestNo`, or the next one. */
+      eventId?: number;
+    }
   ) {
     const response = await this.client.api.participants.$post({
       json: data,
@@ -79,7 +155,10 @@ class ApiClient {
 
   async updateParticipant(
     id: number,
-    data: Omit<Participant, "id" | "createdAt" | "organizationId" | "updatedAt">
+    data: Omit<
+      Participant,
+      "id" | "createdAt" | "organizationId" | "updatedAt" | "chestNo"
+    >
   ) {
     const response = await this.client.api.participants[":id"].$put({
       param: { id: id.toString() },
@@ -262,6 +341,30 @@ class ApiClient {
       },
     });
     return response.json();
+  }
+
+  /** Everyone the event has a certificate for. */
+  async getPrintable(eventId: number) {
+    const response = await this.client.api.certificates.printable[":eventId"].$get({
+      param: { eventId: eventId.toString() },
+    });
+    return response.json();
+  }
+
+  /** The designs of up to 40 certificates. Makes those that don't exist yet. */
+  async prepareCertificates(eventId: number, certificates: Achievement[]) {
+    const response = await this.client.api.certificates.prepare.$post({
+      json: {
+        eventId,
+        certificates: certificates.map(({ itemType, itemId, type, id }) => ({
+          itemType,
+          itemId,
+          type,
+          id,
+        })),
+      },
+    });
+    return (await response.json()) as { key: string; data: Design }[];
   }
 
   async generateCertificate(data: {
@@ -525,9 +628,12 @@ class ApiClient {
   async updateAdmin(
     id: number,
     data: {
-      role: "rep" | "manager" | "controller" | "super_admin";
+      role?: "rep" | "manager" | "controller" | "super_admin";
       name?: string;
       email?: string;
+      /** Null for all events. */
+      eventIds?: number[] | null;
+      isDisabled?: boolean;
     }
   ) {
     const response = await this.client.api.admins[":id"].$put({
@@ -542,6 +648,7 @@ class ApiClient {
     name: string;
     role: "rep" | "manager" | "controller" | "super_admin";
     password: string;
+    eventIds: number[] | null;
   }) {
     const response = await this.client.api.admins.$post({
       json: data,
@@ -600,6 +707,13 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
+
+type Achievement = {
+  itemType: "item" | "group-item";
+  itemId: number;
+  type: "participation" | "first" | "second" | "third";
+  id: number;
+};
 
 export type Certificate = {
   type: "custom" | "participation" | "first" | "second" | "third" | null;

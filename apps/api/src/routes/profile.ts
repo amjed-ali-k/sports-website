@@ -1,5 +1,6 @@
 import { admins, organizations } from "@sports/database";
 import { and, eq, getTableColumns, ne } from "drizzle-orm";
+import { describeChanges, logActivity, logEdit } from "../lib/activity";
 import { hono, zodValidator } from "../lib/api";
 import { requireRole } from "../middleware/auth";
 import { z } from "zod";
@@ -53,6 +54,17 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
       .returning(publicColumns)
       .get();
 
+    const before = c.get("user");
+    await logEdit(c, {
+      entity: "admin",
+      entityId: userId,
+      summary: "Edited their own profile",
+      details: describeChanges(
+        { name: before.name, email: before.email, avatar: before.avatar },
+        { name: user.name, email: user.email, avatar: user.avatar },
+        { name: "Name", email: "Email", avatar: "Photo" }
+      ),
+    });
     return c.json(user);
   })
   .put("/password", zodValidator(updatePasswordSchema), async (c) => {
@@ -82,6 +94,11 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
       .where(eq(admins.id, userId))
       .run();
 
+    await logActivity(c, {
+      entity: "admin",
+      entityId: userId,
+      summary: "Changed their own password",
+    });
     return c.json({ message: "Password updated successfully" });
   }).get("/organization", async (c) => {
     const db = c.get("db");
@@ -107,6 +124,11 @@ const router = hono().put("/profile", zodValidator(updateProfileSchema), async (
       .returning()
       .get();
     if (!organization) return c.json({ error: "Organization not found" }, 404);
+    await logActivity(c, {
+      entity: "settings",
+      summary: "Changed the organization",
+      details: [`Name: ${organization.name}`],
+    });
     return c.json(organization);
   });
 

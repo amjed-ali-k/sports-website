@@ -6,6 +6,7 @@ import {
   real,
   index,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/sqlite-core";
 
 export const sections = sqliteTable("sections", {
@@ -25,7 +26,11 @@ export const sections = sqliteTable("sections", {
 
 export const participants = sqliteTable("participants", {
   id: integer("id").primaryKey(),
-  chestNo: text("chest_no"),
+  /**
+   * From before each event had its own, see `chestNumbers`. Nothing uses it. It is
+   * kept so that the release before still runs on this database.
+   */
+  oldChestNo: text("chest_no"),
   fullName: text("full_name").notNull(),
   no: text("no").unique(),
   sectionId: integer("section_id")
@@ -45,6 +50,24 @@ export const participants = sqliteTable("participants", {
     .notNull()
     .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
+
+/** The number somebody wears in an event. Events may share numbers, by copying them. */
+export const chestNumbers = sqliteTable(
+  "chest_numbers",
+  {
+    eventId: integer("event_id")
+      .references(() => events.id, { onDelete: "cascade" })
+      .notNull(),
+    participantId: integer("participant_id")
+      .references(() => participants.id, { onDelete: "cascade" })
+      .notNull(),
+    chestNo: text("chest_no").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.participantId] }),
+    uniqueIndex("chest_numbers_event_no_idx").on(table.eventId, table.chestNo),
+  ]
+);
 
 type Cert = {
   certificateElements: {
@@ -258,6 +281,10 @@ export const admins = sqliteTable(
     role: text("role", {
       enum: ["rep", "manager", "controller", "super_admin"],
     }).notNull(),
+    /** The only events this admin can change. Null is all, and the organization. */
+    eventIds: text("event_ids", { mode: "json" }).$type<number[]>(),
+    /** Set while the admin may not sign in. */
+    disabledAt: text("disabled_at"),
     createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
     updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
     .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
@@ -347,3 +374,36 @@ export const pushOutbox = sqliteTable("push_outbox", {
     .notNull(),
   payload: text("payload").notNull(),
 });
+
+/** Every change admins make. Names are copied, so entries outlive what they are about. */
+export const activityLog = sqliteTable(
+  "activity_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    organizationId: integer("organization_id")
+      .references(() => organizations.id)
+      .notNull(),
+    adminId: integer("admin_id").notNull(),
+    adminName: text("admin_name").notNull(),
+    adminRole: text("admin_role").notNull(),
+    /** What kind of thing was changed. */
+    entity: text("entity").notNull(),
+    entityId: integer("entity_id"),
+    programKind: text("program_kind", { enum: ["item", "group-item"] }),
+    programId: integer("program_id"),
+    summary: text("summary").notNull(),
+    /** One line for each detail that changed. */
+    details: text("details", { mode: "json" }).$type<string[]>().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index("activity_org_idx").on(table.organizationId, table.id),
+    index("activity_program_idx").on(
+      table.programKind,
+      table.programId,
+      table.id
+    ),
+  ]
+);

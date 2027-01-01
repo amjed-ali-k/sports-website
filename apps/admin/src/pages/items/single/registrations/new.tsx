@@ -54,8 +54,9 @@ export function NewRegistrationPage() {
   const selectedItem = useIndividualItem(itemId);
 
   const { data: participants, isLoading: participantsLoading } = useQuery({
-    queryKey: ["participants"],
-    queryFn: () => apiClient.getParticipants(),
+    queryKey: ["participants", selectedItem?.eventId],
+    queryFn: () => apiClient.getParticipants(selectedItem?.eventId),
+    enabled: !!selectedItem,
   });
 
   const { registrations } = useRegistrations();
@@ -109,7 +110,7 @@ export function NewRegistrationPage() {
     if (!isAdmin && selectedItem?.canRegister === 0) {
       toast({
         title: "Error",
-        description: "Registration is closed for this item",
+        description: "Registration is closed for this program",
         variant: "destructive",
       });
       return;
@@ -152,17 +153,17 @@ export function NewRegistrationPage() {
     );
   }, [filteredAndSearchedParticipants, page]);
 
-  if (isLoading) return <div>Loading...</div>;
-  if (!selectedItem) return <div>Item not found</div>;
+  if (isLoading) return <p>Loading</p>;
+  if (!selectedItem) return <p>Program not found</p>;
 
   const totalPages = Math.ceil(
     (filteredAndSearchedParticipants?.length || 0) / itemsPerPage
   );
 
   return (
-    <div className="lg:container  max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">New Registration</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h2 className="display text-2xl">Add entries</h2>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>
@@ -171,7 +172,7 @@ export function NewRegistrationPage() {
         <CardHeader>
           <CardTitle>Registration Details</CardTitle>
           <CardDescription>
-            Create a new registration by selecting an item and participants
+            Create a new registration by choosing participants
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -224,8 +225,10 @@ export function NewRegistrationPage() {
                           {participant.fullName}
                         </CardTitle>
                         <CardDescription>
-                          Chest No: {participant.chestNo}{" "}
-                          {participant.no && ` - ID No: ${participant.no}`}
+                          {participant.chestNo
+                            ? `Chest number ${participant.chestNo}`
+                            : "Gets a chest number when added"}{" "}
+                          {participant.no && `, ID ${participant.no}`}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="p-4 pt-0">

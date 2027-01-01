@@ -10,6 +10,7 @@ import {
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { validator } from "hono/validator";
 import { hono, toId } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 
 const MAX_PAGE_SIZE = 100;
 
@@ -53,7 +54,6 @@ export const isInEvent = (eventId: number) => sql`${participants.id} in (
 
 const publicColumns = {
   name: participants.fullName,
-  chestNo: participants.chestNo,
   batch: participants.batch,
   gender: participants.gender,
   avatar: participants.avatar,
@@ -70,7 +70,7 @@ export const participantPublicRouter = hono()
 
     const [rows, total] = await Promise.all([
       db
-        .select({ id: participants.id, ...publicColumns })
+        .select({ id: participants.id, ...publicColumns, chestNo: chestNoIn(eventId) })
         .from(participants)
         .where(isInEvent(eventId))
         .orderBy(asc(participants.fullName), asc(participants.id))
@@ -104,7 +104,7 @@ export const participantPublicRouter = hono()
     }>(sql`
       with ranked as (
         select ${participants.id} as id, ${participants.fullName} as name,
-          ${participants.chestNo} as chestNo, ${participants.batch} as batch,
+          ${chestNoIn(eventId)} as chestNo, ${participants.batch} as batch,
           ${participants.sectionId} as sectionId, coalesce(sum(won.points), 0) as points,
           rank() over (order by coalesce(sum(won.points), 0) desc) as rank
         from ${participants}
@@ -137,7 +137,7 @@ export const participantPublicRouter = hono()
     const id = toId(c.req.param("id"));
     const db = c.get("db");
     const participant = await db
-      .select({ id: participants.id, ...publicColumns })
+      .select({ id: participants.id, ...publicColumns, chestNo: chestNoIn(eventId) })
       .from(participants)
       .where(eq(participants.id, id))
       .get();
@@ -220,7 +220,7 @@ export const participantPublicRouter = hono()
 
     const topParticipants = await c
       .get("db")
-      .select({ id: participants.id, ...publicColumns, points })
+      .select({ id: participants.id, ...publicColumns, chestNo: chestNoIn(eventId), points })
       .from(results)
       .innerJoin(registrations, eq(registrations.id, results.registrationId))
       .innerJoin(items, eq(items.id, registrations.itemId))

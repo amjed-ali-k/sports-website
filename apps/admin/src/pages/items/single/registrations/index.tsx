@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Table,
   TableBody,
@@ -8,9 +8,6 @@ import {
   TableHeader,
   TableRow,
   Button,
-  Badge,
-  ToggleGroup,
-  ToggleGroupItem,
   useToast,
 } from "@sports/ui";
 import { apiClient } from "@/lib/api";
@@ -18,8 +15,8 @@ import { EmptyState } from "@/components/empty-state";
 import { Plus, Trash, Users } from "lucide-react";
 import { SectionName } from "@/components/section-name";
 import { useRegistrations } from "@/hooks/use-registrations";
-import { ProtectedView, useRole } from "@/lib/auth";
-import { useItem } from "../layout";
+import { useRole } from "@/lib/auth";
+import { useItem } from "@/hooks/use-item";
 
 export function SingleItemRegistrationsPage() {
   const navigate = useNavigate();
@@ -28,16 +25,16 @@ export function SingleItemRegistrationsPage() {
   const isAdmin = useRole("controller");
   const isManager = useRole("manager");
 
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="flex lg:flex-row flex-col justify-between items-center mb-6">
-        <h1 className="mb-2 lg:text-2xl font-bold">Registrations Management</h1>
+    <div >
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h2 className="display text-2xl">Entries</h2>
         {(currentItem?.canRegister || isAdmin) && (
           <Button onClick={() => navigate("new")}>
             <Plus className="h-4 w-4 mr-2" />
-            Add Registration
+            Add entries
           </Button>
         )}
       </div>
@@ -46,10 +43,9 @@ export function SingleItemRegistrationsPage() {
           <TableRow>
             <TableHead>Participant</TableHead>
             <TableHead>Chest No</TableHead>
-            <TableHead>Section</TableHead>
-            <TableHead>Status</TableHead>
-            {isManager && <TableHead>Action</TableHead>}
-            {isManager && <TableHead>-</TableHead>}
+            <TableHead>Department</TableHead>
+            <TableHead>Attendance</TableHead>
+            {isManager && <TableHead><span className="sr-only">Remove</span></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -73,161 +69,56 @@ export function SingleItemRegistrationsPage() {
   );
 }
 
-type RowProps = {
-  registration: {
-    id: number;
-    createdAt: string | null;
-    updatedAt: string | null;
-    status: "registered" | "participated" | "not_participated";
-    itemId: number;
-    participantId: number;
-    metaInfo: string | null;
-  };
-  participant: {
-    id: number;
-    fullName: string;
-    chestNo: string | null;
-    sectionId: number;
-  };
-};
+type RowProps = NonNullable<
+  ReturnType<typeof useRegistrations>["registrations"]
+>[number];
 
-const updatorFun = (d: RowProps[], res: RowProps["registration"]) => {
-  if (!d) return d;
-  const newData = d.map((row) => {
-    if (row.registration.id !== res.id) return row;
-    return {
-      ...row,
-      registration: res,
-    };
-  });
-  return newData;
+const ATTENDANCE = {
+  registered: "Not marked",
+  participated: "Took part",
+  not_participated: "Absent",
 };
 
 const Row = ({ registration, participant }: RowProps) => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { itemId } = useParams();
-
-  const mutation = useMutation({
-    mutationFn: async (values: { id: number; status: RowProps["registration"]["status"] }) => {
-      const res = await apiClient.updateRegistration(values.id, {
-        status: values.status,
-      });
-      if ("error" in res) throw Error(res.error);
-      return res;
-    },
-    onSuccess: (updatedRes) => {
-      queryClient.setQueryData(["registrations-item", itemId], (e: any) =>
-        updatorFun(e as RowProps[], updatedRes)
-      );
-      // The same rows are cached for the reports and results pages.
-      queryClient.invalidateQueries({ queryKey: ["registrations"] });
-    },
-    onError: (error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleStatusChange = (status: string) => {
-    if (!status) return;
-    mutation.mutate({
-      id: registration.id,
-      status: status as RowProps["registration"]["status"],
-    });
-  };
   const isManager = useRole("manager");
 
   const deletion = useMutation({
     mutationFn: () => apiClient.deleteRegistration(registration.id),
     onSuccess: () => {
-      queryClient.setQueryData(
-        ["registrations-item", itemId],
-        (e: RowProps[]) =>
-          e ? e.filter((r) => r.registration.id !== registration.id) : e
-      );
-      queryClient.invalidateQueries({ queryKey: ["registrations"] });
+      for (const key of ["registrations-item", "registrations", "sheet", "programs"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
     onError: (error) => {
       toast({
-        title: "Error",
+        title: "Not removed",
         description: error.message,
         variant: "destructive",
       });
     },
   });
 
-  const handleDelete = () => {
-    if (window.confirm(`Remove ${participant.fullName} from this item?`)) {
-      deletion.mutate();
-    }
-  };
-
   return (
-    <TableRow key={registration.id}>
-      <TableCell>{participant.fullName}</TableCell>
+    <TableRow>
+      <TableCell className="font-semibold">{participant.fullName}</TableCell>
       <TableCell>{participant.chestNo}</TableCell>
       <TableCell>
         <SectionName id={participant.sectionId} />
       </TableCell>
-      <TableCell>
-        <Badge
-          className="capitalize duration-200 transition-all"
-          variant={
-            registration.status === "participated"
-              ? "default"
-              : registration.status === "not_participated"
-                ? "destructive"
-                : "secondary"
-          }
-        >
-          {registration.status.replace("_", " ")}
-        </Badge>
-      </TableCell>
+      <TableCell>{ATTENDANCE[registration.status]}</TableCell>
       {isManager && (
-        <TableCell>
-          <ProtectedView requiredRole="manager">
-            <ToggleGroup
-              disabled={mutation.isPending}
-              onValueChange={handleStatusChange}
-              value={registration.status}
-              size="sm"
-              variant="default"
-              type="single"
-              className="text-xs gap-0"
-            >
-              <ToggleGroupItem
-                value="registered"
-                className="text-xs  data-[state=on]:font-bold"
-              >
-                Registered
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="not_participated"
-                className="text-xs data-[state=on]:font-bold data-[state=on]:text-rose-700 data-[state=on]:bg-rose-100"
-              >
-                Not Participated
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="participated"
-                className="text-xs data-[state=on]:font-bold data-[state=on]:text-green-700 data-[state=on]:bg-green-100"
-              >
-                Participated
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </ProtectedView>
-        </TableCell>
-      )}
-      {isManager && (
-        <TableCell>
+        <TableCell className="text-right">
           <Button
             size="icon"
-            variant="outline"
-            aria-label="Delete registration"
-            onClick={handleDelete}
+            variant="ghost"
+            aria-label={`Remove ${participant.fullName}`}
+            onClick={() => {
+              if (window.confirm(`Remove ${participant.fullName} from this program?`)) {
+                deletion.mutate();
+              }
+            }}
             disabled={deletion.isPending}
           >
             <Trash className="size-4" />

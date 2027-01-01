@@ -1,13 +1,19 @@
 import {
+  chestNumbers,
+  events,
   groupRegistrations,
   participants,
   pushFollows,
   registrations,
   sections,
 } from "@sports/database";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { validator } from "hono/validator";
 import { z } from "zod";
+import { describeChanges, logActivity, logEdit, personName } from "../lib/activity";
 import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
+import { chestNoIn, giveNumbers } from "../lib/chest-numbers";
+import { checkFree, chestNoSchema } from "./chest-numbers";
 import { requireRole } from "../middleware/auth";
 
 type Db = AppEnv["Variables"]["db"];
@@ -27,7 +33,12 @@ const participantSchema = z.object({
   gender: z.enum(["male", "female"]),
   avatar: optionalText,
   no: optionalText,
-  chestNo: optionalText,
+});
+
+const newParticipantSchema = participantSchema.extend({
+  /** Gives them a number in this event: `chestNo`, or the next one. */
+  eventId: z.number().int().optional(),
+  chestNo: optionalText.pipe(chestNoSchema.nullable()),
 });
 
 const findSection = (db: Db, id: number, organizationId: number) =>
@@ -39,72 +50,76 @@ const findSection = (db: Db, id: number, organizationId: number) =>
     )
     .get();
 
-/**
- * Next free chest number: continues the section's own range, or the overall
- * range for the first participant of a section. Chest numbers are text, so they
- * are compared as numbers here ("99" sorts after "100" in SQL).
- */
-const nextChestNo = async (
-  db: Db,
-  organizationId: number,
-  sectionId: number
-) => {
-  const rows = await db
-    .select({
-      chestNo: participants.chestNo,
-      sectionId: participants.sectionId,
-    })
-    .from(participants)
-    .where(eq(participants.organizationId, organizationId))
-    .all();
+const { oldChestNo: _, ...columns } = getTableColumns(participants);
 
-  const numbered = rows
-    .filter((row) => /^\d+$/.test(row.chestNo ?? ""))
-    .map((row) => ({ no: Number(row.chestNo), sectionId: row.sectionId }));
-  const ownRange = numbered.filter((row) => row.sectionId === sectionId);
-  const taken = new Set(numbered.map((row) => row.no));
-
-  let next =
-    (ownRange.length ? ownRange : numbered).reduce(
-      (max, row) => Math.max(max, row.no),
-      0
-    ) + 1;
-  while (taken.has(next)) next++;
-  return next.toString();
-};
-
-const withSection = {
-  participant: participants,
+/** With the chest number in an event, if one is given. */
+const withSection = (eventId?: number) => ({
+  participant: {
+    ...columns,
+    chestNo: eventId ? chestNoIn(eventId) : sql<string | null>`null`,
+  },
   section: { id: sections.id, name: sections.name },
-};
+});
+
+// Declares the query parameter to the typed client.
+const eventQuery = validator("query", (query): { eventId?: string } => ({
+  eventId: query.eventId?.toString(),
+}));
 
 const router = hono()
-  .post("/", zodValidator(participantSchema), async (c) => {
-    const data = c.req.valid("json");
+  .post("/", zodValidator(newParticipantSchema), async (c) => {
+    const { eventId, chestNo, ...data } = c.req.valid("json");
     const db = c.get("db");
     const { organizationId } = c.get("user");
 
     if (!(await findSection(db, data.sectionId, organizationId))) {
       return c.json({ error: "Section not found" }, 404);
     }
+    if (chestNo && !eventId) {
+      return c.json({ error: "Choose the event this chest number is for" }, 400);
+    }
+    if (eventId) {
+      const event = await db
+        .select({ id: events.id })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
+        .get();
+      if (!event) return c.json({ error: "Event not found" }, 404);
+      if (chestNo) await checkFree(db, eventId, chestNo);
+    }
 
     const participant = await db
       .insert(participants)
-      .values({
-        ...data,
-        organizationId,
-        chestNo:
-          data.chestNo ??
-          (await nextChestNo(db, organizationId, data.sectionId)),
-      })
-      .returning()
+      .values({ ...data, organizationId })
+      .returning(columns)
       .get();
-    return c.json(participant, 201);
+    if (eventId && chestNo) {
+      await db
+        .insert(chestNumbers)
+        .values({ eventId, participantId: participant.id, chestNo });
+    } else if (eventId) {
+      await giveNumbers(db, eventId, [participant.id]);
+    }
+    const number = eventId
+      ? await db
+          .select({ chestNo: chestNoIn(eventId) })
+          .from(participants)
+          .where(eq(participants.id, participant.id))
+          .get()
+      : undefined;
+    const created = { ...participant, chestNo: number?.chestNo ?? null };
+    await logActivity(c, {
+      entity: "participant",
+      entityId: participant.id,
+      summary: `Added participant ${personName(created)}`,
+    });
+    return c.json(created, 201);
   })
-  .get("/", async (c) => {
+  .get("/", eventQuery, async (c) => {
+    const { eventId } = c.req.valid("query");
     const allParticipants = await c
       .get("db")
-      .select(withSection)
+      .select(withSection(eventId ? toId(eventId) : undefined))
       .from(participants)
       .innerJoin(sections, eq(participants.sectionId, sections.id))
       .where(eq(participants.organizationId, c.get("user").organizationId))
@@ -114,7 +129,7 @@ const router = hono()
   .get("/:id", async (c) => {
     const participant = await c
       .get("db")
-      .select(withSection)
+      .select(withSection())
       .from(participants)
       .innerJoin(sections, eq(participants.sectionId, sections.id))
       .where(
@@ -137,20 +152,35 @@ const router = hono()
       return c.json({ error: "Section not found" }, 404);
     }
 
+    const isTarget = and(
+      eq(participants.id, id),
+      eq(participants.organizationId, organizationId)
+    );
+    const existing = await db.select(columns).from(participants).where(isTarget).get();
+    if (!existing) return c.json({ error: "Participant not found" }, 404);
+
     const updatedParticipant = await db
       .update(participants)
       .set(data)
-      .where(
-        and(
-          eq(participants.id, id),
-          eq(participants.organizationId, organizationId)
-        )
-      )
-      .returning()
+      .where(isTarget)
+      .returning(columns)
       .get();
-    if (!updatedParticipant) {
-      return c.json({ error: "Participant not found" }, 404);
+    const details = describeChanges(existing, updatedParticipant, {
+      fullName: "Name",
+      no: "Number",
+      batch: "Batch",
+      gender: "Gender",
+      avatar: "Photo",
+    });
+    if (existing.sectionId !== updatedParticipant.sectionId) {
+      details.push("Department: changed");
     }
+    await logEdit(c, {
+      entity: "participant",
+      entityId: id,
+      summary: `Edited participant ${updatedParticipant.fullName}`,
+      details,
+    });
     return c.json(updatedParticipant);
   })
   .delete("/:id", requireRole("manager"), async (c) => {
@@ -180,9 +210,13 @@ const router = hono()
           eq(participants.organizationId, c.get("user").organizationId)
         )
       )
-      .returning({ id: participants.id })
+      .returning(columns)
       .get();
     if (!deleted) return c.json({ error: "Participant not found" }, 404);
+    await logActivity(c, {
+      entity: "participant",
+      summary: `Deleted participant ${deleted.fullName}`,
+    });
     // SQLite reuses freed ids, so a later participant would inherit followers.
     await db
       .delete(pushFollows)

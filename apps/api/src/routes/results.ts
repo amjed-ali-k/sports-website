@@ -8,6 +8,12 @@ import {
 } from "@sports/database";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import {
+  activityInsert,
+  logActivity,
+  personName,
+  programName,
+} from "../lib/activity";
 import { alertInBackground, queueIndividualResult } from "../lib/alerts";
 import {
   hono,
@@ -16,6 +22,7 @@ import {
   zodValidator,
   type AppEnv,
 } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 import { orgItemIds } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
 
@@ -57,6 +64,24 @@ const findItemPoints = (
       )
     )
     .get();
+
+/** What the activity log calls the registration and its program. */
+const describe = async (
+  db: AppEnv["Variables"]["db"],
+  registrationId: number
+) => {
+  const row = (await db
+    .select({
+      person: { fullName: participants.fullName, chestNo: chestNoIn(items.eventId) },
+      item: { name: items.name, gender: items.gender },
+    })
+    .from(registrations)
+    .innerJoin(participants, eq(participants.id, registrations.participantId))
+    .innerJoin(items, eq(items.id, registrations.itemId))
+    .where(eq(registrations.id, registrationId))
+    .get())!;
+  return { person: personName(row.person), item: programName(row.item) };
+};
 
 /** Id of the result a registration already has, if any. */
 const findResultId = async (
@@ -100,6 +125,13 @@ const router = hono()
         .values({ ...data, points: points[data.position] })
         .returning()
         .get();
+      const names = await describe(db, data.registrationId);
+      await logActivity(c, {
+        entity: "score",
+        program: { kind: "item", id: data.itemId },
+        summary: `Scored ${names.item}`,
+        details: [`${data.position}: ${names.person}`],
+      });
       await alertInBackground(c, (db) => queueIndividualResult(db, result));
       return c.json(result, 201);
     }
@@ -112,13 +144,14 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: participants.sectionId,
           sectionName: sections.name,
         },
       })
       .from(results)
       .innerJoin(registrations, eq(results.registrationId, registrations.id))
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
       .innerJoin(sections, eq(sections.id, participants.sectionId))
       .where(
@@ -144,13 +177,14 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: participants.sectionId,
         },
       })
       .from(results)
       .where(eq(results.itemId, itemId))
       .innerJoin(registrations, eq(results.registrationId, registrations.id))
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
       .all();
 
@@ -241,7 +275,7 @@ const router = hono()
       const db = c.get("db");
 
       const existingResult = await db
-        .select({ itemId: results.itemId })
+        .select()
         .from(results)
         .where(eq(results.id, id))
         .get();
@@ -266,6 +300,17 @@ const router = hono()
         .where(eq(results.id, id))
         .returning()
         .get();
+      const before = await describe(db, existingResult.registrationId);
+      const after = await describe(db, data.registrationId);
+      await logActivity(c, {
+        entity: "score",
+        program: { kind: "item", id: existingResult.itemId },
+        summary: `Corrected ${after.item}`,
+        details: [
+          `Before: ${existingResult.position}, ${before.person}`,
+          `Now: ${data.position}, ${after.person}`,
+        ],
+      });
       return c.json(updatedResult);
     }
   )
@@ -274,7 +319,7 @@ const router = hono()
     const db = c.get("db");
 
     const existingResult = await db
-      .select({ itemId: results.itemId })
+      .select()
       .from(results)
       .where(
         and(
@@ -285,6 +330,7 @@ const router = hono()
       .get();
     if (!existingResult) return c.json({ error: "Result not found" }, 404);
 
+    const names = await describe(db, existingResult.registrationId);
     // SQLite reuses freed ids, so a leftover prize certificate could later be
     // shown for somebody else's result.
     await db.batch([
@@ -299,6 +345,12 @@ const router = hono()
           )
         ),
       db.delete(results).where(eq(results.id, id)),
+      activityInsert(c, {
+        entity: "score",
+        program: { kind: "item", id: existingResult.itemId },
+        summary: `Removed a result from ${names.item}`,
+        details: [`${existingResult.position}: ${names.person}`],
+      }),
     ]);
     return c.json({ success: true });
   });

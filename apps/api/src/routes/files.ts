@@ -1,3 +1,4 @@
+import { logActivity } from "../lib/activity";
 import { hono } from "../lib/api";
 
 interface ImgBBImage {
@@ -66,6 +67,7 @@ export const filerouter = hono().post("/upload-image", async (c) => {
       };
 
   if ("data" in result && result?.success) {
+    await logActivity(c, { entity: "file", summary: "Uploaded an image" });
     return c.json({ url: result.data.url, deleteUrl: result.data.delete_url });
   } else {
     return c.json(

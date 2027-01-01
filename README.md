@@ -135,6 +135,37 @@ Uses Cloudflare D1 with Drizzle ORM for:
 - 👑 Controller: Also adds results and manages events, items, sections, admins and the organization
 - 🛡️ Super admin: Also manages other super admins
 
+An admin of any role but super admin can be kept to certain events. They can then only
+change those events, and not participants, departments, admins or the organization.
+`apps/api/src/middleware/event-scope.ts` decides this: a new route that changes
+something is closed to them until it has a rule there. A disabled admin is signed out at
+once and can't sign in.
+
+Every change is recorded with the name of the admin who made it. Managers and above
+see them on the Activity page, and each program lists its own under Scores.
+
+### Chest numbers
+
+Each event has its own, and nobody shares one within an event. Somebody without a number
+gets the next one of their department when they are entered in a program. To use the
+numbers of another event, choose Copy chest numbers on the Participants page. Copying
+again fills in people who were added since.
+
+### Entering scores
+
+Open a program from the first page of the dashboard. Type a chest number and press
+Enter to fill a place, type the time or distance, and press Enter for the next place.
+Nothing is published before you save. If somebody else changed the program meanwhile,
+the save is refused and the sheet says who it was.
+
+### Printing certificates
+
+Certificates, or the Certificates tab of a program, makes one A4 PDF for many people.
+It is drawn in the browser with Takumi (`apps/admin/src/certificates`), not by
+`cert-image`. Certificates that don't exist yet are first registered with `cert-gen`,
+which needs its `/generate-certs` route, so that their QR codes work. The fonts are
+copies of those in `cert-image`; add a new one in both.
+
 ## 🚢 Deployment
 
 Pushing to the `production` branch deploys all apps to Cloudflare. Add these under

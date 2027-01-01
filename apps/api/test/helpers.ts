@@ -16,6 +16,7 @@ export type Role = "rep" | "manager" | "controller" | "super_admin";
 
 // Children before parents, so no foreign key is violated while clearing.
 const TABLES = [
+  "activity_log", "chest_numbers",
   "push_outbox", "push_follows", "push_subscriptions",
   "certificates", "settings", "group_results", "group_registrations", "results",
   "registrations", "items", "group_items", "events", "participants", "sections",
@@ -139,7 +140,7 @@ export const seed = async ({ create }: TestApp) => {
   const a = await create("/api/sections", { name: "Civil", slug: "CE" });
   const b = await create("/api/sections", { name: "Mech", slug: "ME" });
   const person = (fullName: string, sectionId: number, gender = "male") =>
-    create("/api/participants", { fullName, sectionId, gender, batch: "B1", no: "" });
+    create("/api/participants", { fullName, sectionId, gender, batch: "B1", no: "", eventId: event.id });
   const ann = await person("Ann", a.id, "female");
   const bob = await person("Bob", a.id);
   const cal = await person("Cal", b.id);

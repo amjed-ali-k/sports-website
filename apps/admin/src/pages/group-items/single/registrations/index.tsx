@@ -37,24 +37,24 @@ export function SingleGroupItemRegistrationsPage() {
   const isAdmin = useRole("controller");
 
   const isLoading = itemsLoading || registrationsLoading;
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
   const currentItem = items?.find((item) => item.id === Number(itemId));
 
-  if (!currentItem) return <div>Item not found</div>;
+  if (!currentItem) return <p>Program not found</p>;
 
   const regs = "error" in registrations ? [] : registrations;
 
   return (
     <div>
-      <div className="container mx-auto py-6">
-        <div className="flex lg:flex-row flex-col justify-between items-center mb-6">
-          <h1 className="mb-2 lg:text-2xl font-bold">
-            Registrations Management
-          </h1>
+      <div >
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <h2 className="display text-2xl">
+            Entries
+          </h2>
           {(currentItem.canRegister || isAdmin) && (
             <Button onClick={() => navigate("new")}>
               <Plus className="h-4 w-4 mr-2" />
-              Add Registration
+              Add entries
             </Button>
           )}
         </div>
@@ -64,7 +64,7 @@ export function SingleGroupItemRegistrationsPage() {
           <TableRow>
             <TableHead>Name</TableHead>
             <TableHead>Participant</TableHead>
-            <TableHead>Section</TableHead>
+            <TableHead>Department</TableHead>
             <TableHead>Batch</TableHead>
           </TableRow>
         </TableHeader>

@@ -72,11 +72,11 @@ export default function SettingsEditForm() {
   }
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <p>Loading</p>;
   }
 
   return (
-    <div className="container mx-auto my-4">
+    <div >
       <Card>
         <CardHeader>
           <CardTitle>Settings</CardTitle>

@@ -6,9 +6,11 @@ import { verify } from "hono/jwt";
 import type { AppEnv } from "../lib/api";
 import { hasRole, type Role } from "../lib/roles";
 
+export const DISABLED = "This account is disabled. Ask a controller to enable it";
+
 /**
  * Authenticates the bearer token. The admin is re-read from the database so that
- * a removed or demoted admin loses access at once, not when the token expires.
+ * a removed, disabled or demoted admin loses access at once, not when the token expires.
  */
 export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
@@ -35,6 +37,8 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
             role: admins.role,
             avatar: admins.avatar,
             organizationId: admins.organizationId,
+            eventIds: admins.eventIds,
+            disabledAt: admins.disabledAt,
           })
           .from(admins)
           .where(eq(admins.id, id))
@@ -44,7 +48,10 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  c.set("user", admin);
+  const { disabledAt, ...user } = admin;
+  if (disabledAt) throw new HTTPException(401, { message: DISABLED });
+
+  c.set("user", user);
   await next();
 });
 

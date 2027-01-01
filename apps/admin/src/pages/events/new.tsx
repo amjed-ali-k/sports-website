@@ -150,9 +150,9 @@ export default function NewEventsPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Create event</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">New event</h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>
@@ -161,7 +161,7 @@ export default function NewEventsPage() {
         <CardHeader>
           <CardTitle>Event Details</CardTitle>
           <CardDescription>
-            Create event by filling the following form
+            New event by filling the following form
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -219,7 +219,7 @@ export default function NewEventsPage() {
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid sm:grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
                   name="maxRegistrationPerParticipant"
@@ -314,7 +314,7 @@ export default function NewEventsPage() {
                 className="w-full"
                 disabled={mutation.isPending}
               >
-                Create event
+                New event
               </Button>
             </form>
           </Form>

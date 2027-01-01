@@ -23,6 +23,7 @@ import { Input } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { FileUpload } from "@/components/file-upload";
 import { useNavigate } from "react-router-dom";
+import { EventSelect, useEvents } from "@/lib/events";
 
 const formSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
@@ -38,6 +39,7 @@ type ParticipantFormValues = z.infer<typeof formSchema>;
 
 export const CreateParticipantsPage = () => {
   const queryClient = useQueryClient();
+  const { events = [], event, choose } = useEvents();
 
   const { data: sections = [] } = useQuery({
     queryKey: ["sections"],
@@ -53,7 +55,7 @@ export const CreateParticipantsPage = () => {
 
   const createParticipant = useMutation({
     mutationFn: (data: ParticipantFormValues) =>
-      apiClient.createParticipant(data),
+      apiClient.createParticipant({ ...data, eventId: event?.id }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["participants"] });
       const _data = "error" in data ? null : data;
@@ -85,9 +87,9 @@ export const CreateParticipantsPage = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Create Participant</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">New participant</h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>
@@ -147,14 +149,14 @@ export const CreateParticipantsPage = () => {
                 name="sectionId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Section</FormLabel>
+                    <FormLabel>Department</FormLabel>
                     <Select
                       onValueChange={(value) => field.onChange(Number(value))}
                       value={field.value?.toString() ?? ""}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select a section" />
+                          <SelectValue placeholder="Select a department" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -170,7 +172,7 @@ export const CreateParticipantsPage = () => {
                     </Select>
                     <FormDescription className="text-xs">
                       {sections.length === 0
-                        ? "No sections found!. Add new section first"
+                        ? "No departments yet!. Add new section first"
                         : "Select a section/department/branch/trade for the participant."}
                     </FormDescription>
                     <FormMessage />
@@ -219,12 +221,20 @@ export const CreateParticipantsPage = () => {
                   </FormItem>
                 )}
               />
+              {events.length > 1 && (
+                <div className="grid gap-2">
+                  <p className="text-sm font-medium">Event of the chest number</p>
+                  <EventSelect events={events} event={event} onChoose={choose} />
+                </div>
+              )}
               <FormField
                 control={form.control}
                 name="chestNo"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Chest No</FormLabel>
+                    <FormLabel>
+                      Chest number{event && ` in ${event.name}`}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         placeholder="42"
@@ -233,7 +243,7 @@ export const CreateParticipantsPage = () => {
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Generated automatically if left blank
+                      The next number of their department if left blank
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

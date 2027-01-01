@@ -36,7 +36,7 @@ export const RegistrationReportPage = () => {
       queryFn: () => apiClient.getRegistrations(),
     });
 
-  if (!currentItem || !event) return <div>Item not found</div>;
+  if (!currentItem || !event) return <p>Program not found</p>;
 
   return (
     <PDFViewer className="w-full h-screen">
@@ -114,7 +114,7 @@ const ReportRegistrationPdf = ({
                 <Text>Batch</Text>
               </View>
               <View style={tw("border border-slate-200 px-1 w-[30%]")}>
-                <Text>Section</Text>
+                <Text>Department</Text>
               </View>
               <View style={tw("border border-slate-200 px-1 w-[10%]")}>
                 <Text>Time</Text>

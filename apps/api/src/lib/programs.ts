@@ -10,6 +10,7 @@ import {
 } from "@sports/database";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { AppEnv } from "./api";
+import { chestNoIn } from "./chest-numbers";
 
 type Db = AppEnv["Variables"]["db"];
 export type ProgramKind = "individual" | "group";
@@ -43,7 +44,7 @@ const individualPrizes = (db: Db, where: SQL | undefined) =>
       points: results.points,
       mark: results.mark,
       name: participants.fullName,
-      chestNo: participants.chestNo,
+      chestNo: chestNoIn(items.eventId),
       participantId: participants.id,
       sectionId: participants.sectionId,
       eventId: items.eventId,
@@ -189,14 +190,14 @@ export const getProgram = async (db: Db, kind: ProgramKind, id: number) => {
         member: {
           id: participants.id,
           name: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(program.eventId),
         },
       })
       .from(registrations)
       .innerJoin(participants, eq(participants.id, registrations.participantId))
       .leftJoin(results, eq(results.registrationId, registrations.id))
       .where(eq(registrations.itemId, id))
-      .orderBy(asc(sql`cast(${participants.chestNo} as integer)`))
+      .orderBy(asc(sql`cast(${chestNoIn(program.eventId)} as integer)`))
       .all();
     return {
       program,
@@ -228,7 +229,7 @@ export const getProgram = async (db: Db, kind: ProgramKind, id: number) => {
         select json_group_array(json_object(
           'id', ${participants.id},
           'name', ${participants.fullName},
-          'chestNo', ${participants.chestNo}
+          'chestNo', ${chestNoIn(program.eventId)}
         ))
         from json_each(${groupRegistrations.participantIds}) as member
         inner join ${participants} on ${participants.id} = member.value

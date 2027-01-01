@@ -9,6 +9,9 @@ import {
   TableRow,
   useToast,
 } from "@sports/ui";
+import { SectionHeading } from "@/components/page";
+import { PrintCertificates } from "@/components/print-certificates";
+import { useSheet } from "@/lib/programs";
 import { EmptyState } from "@/components/empty-state";
 import { Award, Eye, EyeClosed } from "lucide-react";
 import { SectionName } from "@/components/section-name";
@@ -16,10 +19,7 @@ import { apiClient, Certificate } from "@/lib/api";
 import { flat } from "radash";
 import { certificatePdf } from "@/lib/utils";
 import { useParams } from "react-router-dom";
-import { useState } from "react";
-import JSZip from "jszip";
 import { useGroupItem } from "@/hooks/use-item";
-import { saveAs } from "file-saver";
 
 export function SingleGroupItemCertificatesPage() {
   const { itemId } = useParams();
@@ -64,49 +64,8 @@ export function SingleGroupItemCertificatesPage() {
   });
   const pCerts = _pcerts ? ("error" in _pcerts ? [] : _pcerts) : [];
   const { toast } = useToast();
-  const [downloading, setDownloading] = useState(false);
-
+  const { data: sheet } = useSheet("group-item", Number(itemId));
   const { currentItem } = useGroupItem(itemId);
-
-  const handleDownload = async () => {
-    if (downloading) return;
-    setDownloading(true);
-    try {
-      const links = pCerts.map((e) => ({
-        link: certificatePdf(e.key),
-        ref: e.ref,
-      }));
-      // download all PDFs in parallel and wait for them to finish
-      const res = await Promise.all(
-        links.map((link) => ({
-          blob: fetch(link.link).then((res) => {
-            if (!res.ok) throw new Error(`Status ${res.status}`);
-            return res.blob();
-          }),
-          ref: link.ref,
-        }))
-      );
-
-      const zip = new JSZip();
-      res.forEach(({ blob, ref }) => {
-        const reg = data?.find((e) => e.participant.id === ref);
-        const participant = reg?.participant;
-        zip.file(`${participant?.chestNo}-${participant?.name}.pdf`, blob);
-      });
-      await zip.generateAsync({ type: "blob" }).then(function (content) {
-        saveAs(
-          content,
-          `certificates-${currentItem?.name}-${currentItem?.gender}.zip`
-        );
-      });
-    } catch {
-      toast({
-        title: "Downloading the certificates failed. Try again!",
-        variant: "destructive",
-      });
-    }
-    setDownloading(false);
-  };
 
   const handleCopyCertificateUrls = () => {
     const links = pCerts.map((e) => ({
@@ -131,26 +90,24 @@ ${links
       () => toast({ title: "Copying failed", variant: "destructive" })
     );
   };
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Certificates</h1>
-      </div>
-      <div className="flex justify-end gap-2">
+    <div >
+      {sheet && (
+        <section className="mb-10">
+          <SectionHeading title="Print certificates" />
+          <PrintCertificates
+            eventId={sheet.program.eventId}
+            eventName={sheet.program.eventName}
+            program={{ kind: "group-item", id: Number(itemId), name: sheet.program.name }}
+          />
+        </section>
+      )}
+      <SectionHeading title="One by one" />
+      <div className="mb-4 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={handleCopyCertificateUrls}>
-          Copy Participation Certificate URLs
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handleDownload}
-          disabled={downloading}
-        >
-          {downloading
-            ? "Downloading..."
-            : "Download all participation certificates"}
+          Copy participation certificate links
         </Button>
       </div>
       <Table>
@@ -158,7 +115,7 @@ ${links
           <TableRow>
             <TableHead>Participant</TableHead>
             <TableHead>Chest No</TableHead>
-            <TableHead>Section</TableHead>
+            <TableHead>Department</TableHead>
             <TableHead>Participation Certificate</TableHead>
             <TableHead>Result Certificate</TableHead>
           </TableRow>

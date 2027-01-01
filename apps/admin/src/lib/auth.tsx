@@ -32,6 +32,8 @@ interface Admin {
   role: Role;
   organizationId: number;
   avatar?: string | null;
+  /** The only events they can change, or nothing for all. */
+  eventIds?: number[] | null;
 }
 
 interface AuthContextType {
@@ -117,15 +119,21 @@ export const useRole = (requiredRole: Role = "rep") => {
   return !!admin && ROLE_LEVEL[admin.role] >= ROLE_LEVEL[requiredRole];
 };
 
+/** Whether the signed-in admin is kept to certain events. */
+export const useIsLimited = () => !!useAuth().admin?.eventIds;
+
 interface ProtectedProps {
   children: ReactNode;
   requiredRole?: Role;
+  /** Not for admins of certain events, as it is about the whole organization. */
+  forAllEvents?: boolean;
 }
 
 /** Renders the page only for admins with the role, and redirects the others. */
-export function ProtectedRoute({ children, requiredRole }: ProtectedProps) {
+export function ProtectedRoute({ children, requiredRole, forAllEvents }: ProtectedProps) {
   const { admin } = useAuth();
-  const isAllowed = useRole(requiredRole);
+  const isLimited = useIsLimited();
+  const isAllowed = useRole(requiredRole) && !(forAllEvents && isLimited);
 
   if (!admin) return <Navigate to="/login" replace />;
   if (!isAllowed) return <Navigate to="/" replace />;
@@ -133,6 +141,7 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedProps) {
 }
 
 /** Renders part of a page only for admins with the role. */
-export function ProtectedView({ children, requiredRole }: ProtectedProps) {
-  return useRole(requiredRole) ? <>{children}</> : null;
+export function ProtectedView({ children, requiredRole, forAllEvents }: ProtectedProps) {
+  const isLimited = useIsLimited();
+  return useRole(requiredRole) && !(forAllEvents && isLimited) ? <>{children}</> : null;
 }

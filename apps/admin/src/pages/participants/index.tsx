@@ -1,19 +1,24 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@sports/ui";
+import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/page";
+import { CopyChestNumbers } from "@/components/participants/copy-chest-numbers";
 import { ParticipantList } from "@/components/participants/participant-list";
 import { apiClient } from "@/lib/api";
-import { Import, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ProtectedView } from "@/lib/auth";
+import { EventSelect, useEvents } from "@/lib/events";
 
 export default function ParticipantsPage() {
+  const { events = [], event, choose } = useEvents();
   const { data, isLoading } = useQuery({
-    queryKey: ["participants"],
-    queryFn: () => apiClient.getParticipants(),
+    queryKey: ["participants", event?.id],
+    queryFn: () => apiClient.getParticipants(event?.id),
   });
 
   const participants = useMemo(
-    () => data?.map(({ participant, section }) => ({
+    () =>
+      data?.map(({ participant, section }) => ({
         ...participant,
         sectionName: section.name,
       })) ?? [],
@@ -21,25 +26,35 @@ export default function ParticipantsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Participants</h1>
-        <div className="flex gap-2">
-          <Button asChild>
-            <Link to="new">
-              <Plus className="mr-2 h-4 w-4" />
-              Add Participant
-            </Link>
-          </Button>
-          <Button asChild>
-            <Link to="import">
-              <Import className="mr-2 h-4 w-4" />
-              Import bulk
-            </Link>
-          </Button>
+    <>
+      <PageHeader
+        title="Participants"
+        actions={
+          <ProtectedView forAllEvents>
+            <Button asChild>
+              <Link to="new">New participant</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="import">Import a list</Link>
+            </Button>
+          </ProtectedView>
+        }
+      />
+      {event && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2.5 border-y py-3.5">
+          <p className="grow basis-64">
+            Chest numbers for <span className="font-semibold">{event.name}</span>. People without
+            one get the next number of their department when you enter them in a program.
+          </p>
+          <EventSelect events={events} event={event} onChoose={choose} />
+          {events.length > 1 && (
+            <ProtectedView requiredRole="manager">
+              <CopyChestNumbers key={event.id} event={event} events={events} />
+            </ProtectedView>
+          )}
         </div>
-      </div>
-      <ParticipantList participants={participants} isLoading={isLoading} />
-    </div>
+      )}
+      <ParticipantList participants={participants} isLoading={isLoading} eventId={event?.id} />
+    </>
   );
 }

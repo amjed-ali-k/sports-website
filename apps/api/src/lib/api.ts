@@ -28,7 +28,11 @@ type Variables = {
     role: Role;
     avatar: string | null;
     organizationId: number;
+    /** The only events they can change; null for no limit, see `eventScope`. */
+    eventIds: number[] | null;
   };
+  /** Set once the request is in the activity log. */
+  isLogged?: boolean;
 } & TimingVariables;
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables };

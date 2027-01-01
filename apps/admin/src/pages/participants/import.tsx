@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api";
 import {
   Card,
@@ -10,11 +10,17 @@ import {
 } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { useNavigate } from "react-router-dom";
+import { EventSelect, useEvents } from "@/lib/events";
 import { CSVImportForm, type CSVRow } from "@/components/participants/csv-import-form";
 
 export const ImportParticipantsPage = () => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { events = [], event, choose } = useEvents();
+  const { data: sections = [] } = useQuery({
+    queryKey: ["sections"],
+    queryFn: () => apiClient.getSections(),
+  });
 
   const navigate = useNavigate();
 
@@ -24,7 +30,7 @@ export const ImportParticipantsPage = () => {
       // One at a time: each new chest number depends on the previous ones.
       for (const row of rows) {
         try {
-          await apiClient.createParticipant(row);
+          await apiClient.createParticipant({ ...row, eventId: event?.id });
         } catch (error) {
           failures.push(
             `${row.fullName} (${row.no}): ${error instanceof Error ? error.message : "failed"}`
@@ -44,9 +50,9 @@ export const ImportParticipantsPage = () => {
   });
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Import Participants</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">Import participants</h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>
@@ -57,7 +63,16 @@ export const ImportParticipantsPage = () => {
           <CardDescription>Import participants from a CSV file</CardDescription>
         </CardHeader>
         <CardContent>
+          {event && (
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <p>
+                Chest numbers are for <span className="font-semibold">{event.name}</span>
+              </p>
+              <EventSelect events={events} event={event} onChoose={choose} />
+            </div>
+          )}
           <CSVImportForm
+            sections={sections}
             onImport={importParticipants.mutate}
             isLoading={importParticipants.isPending}
           />

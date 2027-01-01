@@ -9,6 +9,7 @@ import {
 } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { apiClient } from "@/lib/api";
+import { ProtectedView } from "@/lib/auth";
 import { format } from "date-fns/format";
 import { Image } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -19,21 +20,23 @@ export default function EventsPage() {
     queryFn: () => apiClient.getEvents(),
   });
 
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
   return (
-    <div className="container mx-auto py-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Events Management</h1>
-        <Button asChild>
-          <Link to="new">New</Link>
-        </Button>
+    <div >
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">Events</h1>
+        <ProtectedView forAllEvents>
+          <Button asChild>
+            <Link to="new">New event</Link>
+          </Button>
+        </ProtectedView>
       </div>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
             <TableHead>Date</TableHead>
-            <TableHead>Max items per participant</TableHead>
+            <TableHead>Programs per participant</TableHead>
             <TableHead>Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -50,7 +53,7 @@ export default function EventsPage() {
                   </Button>
                 )}
               </TableCell>
-              <TableCell>
+              <TableCell className="whitespace-nowrap">
                 {event.startDate && event.endDate
                   ? `${format(new Date(event.startDate), "dd-MM-yyyy")} to ${format(
                       new Date(event.endDate),

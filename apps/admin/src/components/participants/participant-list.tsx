@@ -1,27 +1,34 @@
+import { ProtectedView } from "@/lib/auth";
 import { Avatar, AvatarFallback, AvatarImage, Button } from "@sports/ui";
-import { formatDate } from "@/lib/utils";
 import {
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDef,
 } from "@sports/ui";
 
-import type { Participant } from "@sports/api";
+import type { apiClient } from "@/lib/api";
+import { ChestNumber } from "./chest-number";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Edit } from "lucide-react";
 
+type Participant = Awaited<
+  ReturnType<typeof apiClient.getParticipants>
+>[number]["participant"];
 export type ParticipantRow = Participant & { sectionName: string };
 
 interface ParticipantListProps {
   /** Keep this stable between renders. */
   participants: ParticipantRow[];
   isLoading?: boolean;
+  /** Whose chest numbers these are. */
+  eventId?: number;
 }
 
 export function ParticipantList({
   participants,
   isLoading,
+  eventId,
 }: ParticipantListProps) {
   const columns = useMemo<DataTableColumnDef<ParticipantRow>[]>(
     () => [
@@ -49,10 +56,21 @@ export function ParticipantList({
         ),
       },
       {
-        accessorKey: "chestNo",
+        id: "chestNo",
+        accessorFn: ({ chestNo }) => chestNo ?? "",
+        sortingFn: "alphanumeric",
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Chest No" />
         ),
+        cell: ({ row: { original } }) =>
+          eventId && (
+            <ChestNumber
+              eventId={eventId}
+              participantId={original.id}
+              name={original.fullName}
+              value={original.chestNo}
+            />
+          ),
       },
       {
         accessorKey: "batch",
@@ -69,35 +87,29 @@ export function ParticipantList({
       {
         accessorKey: "sectionName",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Section" />
-        ),
-      },
-      {
-        accessorKey: "createdAt",
-        cell: ({ row }) =>
-          row.original.createdAt ? formatDate(row.original.createdAt) : "-",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Created at" />
+          <DataTableColumnHeader column={column} title="Department" />
         ),
       },
       {
         id: "actions",
         enableGlobalFilter: false,
         cell: ({ row }) => (
-          <Button size="icon" variant="ghost" asChild>
-            <Link to={`edit/${row.original.id}`}>
-              <Edit className="size-4" />
-            </Link>
-          </Button>
+          <ProtectedView forAllEvents>
+            <Button size="icon" variant="ghost" asChild>
+              <Link to={`edit/${row.original.id}`} aria-label={`Edit ${row.original.fullName}`}>
+                <Edit className="size-4" />
+              </Link>
+            </Button>
+          </ProtectedView>
         ),
-        header: "Actions",
+        header: "",
       },
     ],
-    []
+    [eventId]
   );
 
   return (
-    <div className="">
+    <div >
       <DataTable filterPlaceholder="Search Participants" columns={columns} data={participants} isLoading={isLoading} />
     </div>
   );
