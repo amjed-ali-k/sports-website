@@ -45,21 +45,8 @@ const itemSchema = z.object({
 
 export type ItemFormValues = z.infer<typeof itemSchema>;
 
-export const NewItemFormDialog = ({
-  editingItem,
-  setEditingItem,
-}: {
-  editingItem: ItemFormValues | null;
-  setEditingItem: (e: ItemFormValues | null) => void;
-}) => {
-  const [isOpen, _setIsOpen] = useState(false);
-
-  const setIsOpen = (e: boolean) => {
-    if (!e) {
-      setEditingItem(null);
-    }
-    _setIsOpen(e);
-  };
+export const NewItemFormDialog = ({ eventId }: { eventId?: number }) => {
+  const [isOpen, setIsOpen] = useState(false);
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -75,13 +62,10 @@ export const NewItemFormDialog = ({
     },
   });
 
-  const { reset } = form;
+  const { setValue } = form;
   useEffect(() => {
-    if (editingItem) {
-      _setIsOpen(true);
-      reset(editingItem);
-    }
-  }, [editingItem, reset]);
+    if (isOpen && eventId) setValue("eventId", eventId);
+  }, [isOpen, eventId, setValue]);
 
   const { data: events } = useQuery({
     queryKey: ["events"],
@@ -90,23 +74,21 @@ export const NewItemFormDialog = ({
 
   const mutation = useMutation({
     mutationFn: async (values: ItemFormValues) => {
-      const res = editingItem?.id
-        ? await apiClient.updateItem(editingItem.id, values)
-        : await apiClient.createItem({ ...values, maxParticipants: 100 });
+      const res = await apiClient.createItem({ ...values, maxParticipants: 100 });
       if ("error" in res) {
-        throw new Error("Failed to save item");
+        throw new Error("The program was not saved");
       } else {
         return res;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["items"] });
+      queryClient.invalidateQueries({ queryKey: ["programs"] });
       setIsOpen(false);
-      setEditingItem(null);
       form.reset();
       toast({
-        title: "Success",
-        description: `Item ${editingItem ? "updated" : "created"} successfully`,
+        title: "Saved",
+        description: "The program was added",
       });
     },
     onError: (error) => {
@@ -124,12 +106,12 @@ export const NewItemFormDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button>Add New Item</Button>
+        <Button variant="outline" size="lg">New individual program</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {editingItem ? "Edit Item" : "Add New Item"}
+            New individual program
           </DialogTitle>
         </DialogHeader>
         <Form {...form}>
@@ -195,13 +177,13 @@ export const NewItemFormDialog = ({
               )}
             />
 
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-3 gap-4">
               <FormField
                 control={form.control}
                 name="pointsFirst"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>1st Points</FormLabel>
+                    <FormLabel>Points for first</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -221,7 +203,7 @@ export const NewItemFormDialog = ({
                 name="pointsSecond"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>2nd Points</FormLabel>
+                    <FormLabel>Points for second</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -241,7 +223,7 @@ export const NewItemFormDialog = ({
                 name="pointsThird"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>3rd Points</FormLabel>
+                    <FormLabel>Points for third</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -263,13 +245,6 @@ export const NewItemFormDialog = ({
                 <FormItem>
                   <FormLabel>Icon</FormLabel>
                   <FormControl>
-                    {/* <Input
-                        type="number"
-                        {...field} value={Number.isNaN(field.value) ? "" : (field.value ?? "")}
-                        onChange={(e) =>
-                          field.onChange(parseInt(e.target.value))
-                        }
-                      /> */}
                     <div className="flex gap-2 flex-wrap">
                       {iconsList.map(({ name, icon: Icon }) => (
                         <Button
@@ -299,7 +274,7 @@ export const NewItemFormDialog = ({
               className="w-full"
               disabled={mutation.isPending}
             >
-              {editingItem ? "Update" : "Create"} Item
+              Add program
             </Button>
           </form>
         </Form>

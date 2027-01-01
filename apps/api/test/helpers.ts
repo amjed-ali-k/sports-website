@@ -16,6 +16,7 @@ export type Role = "rep" | "manager" | "controller" | "super_admin";
 
 // Children before parents, so no foreign key is violated while clearing.
 const TABLES = [
+  "activity_log",
   "push_outbox", "push_follows", "push_subscriptions",
   "certificates", "settings", "group_results", "group_registrations", "results",
   "registrations", "items", "group_items", "events", "participants", "sections",

@@ -6,29 +6,25 @@ import {
   Navigate,
   Outlet,
 } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@sports/ui";
 import { Toaster } from "@sports/ui";
 import Layout from "./components/layout";
 import LoginPage from "./pages/login";
-import DashboardPage from "./pages/dashboard";
+import ActivityPage from "./pages/activity";
+import CertificatesPage from "./pages/certificates";
+import ProgramsPage from "./pages/programs";
+import { ProgramLayout } from "./pages/program/layout";
+import { ScoresPage } from "./pages/program/scores";
 import ParticipantsPage from "./pages/participants";
-import ItemsPage from "./pages/items/index";
-import SectionsPage from "./pages/sections/index"; // added import statement
+import SectionsPage from "./pages/sections/index";
 import ProfilePage from "./pages/profile";
 import { AuthProvider, ProtectedRoute } from "./lib/auth";
 import EventsPage from "./pages/events";
-import { ItemsSinglePage } from "./pages/items/single";
 import { SingleItemRegistrationsPage } from "./pages/items/single/registrations";
-import { ItemLayout } from "./pages/items/single/layout";
-import { ItemResultsPage } from "./pages/items/single/results";
 import { ItemReportsPage } from "./pages/items/single/reports";
-import GroupItemsPage from "./pages/group-items/index";
-import { GroupItemLayout } from "./pages/group-items/single/layout";
-import { GroupItemsSinglePage } from "./pages/group-items/single";
 import { SingleGroupItemRegistrationsPage } from "./pages/group-items/single/registrations";
 import { NewGroupItemRegistrationPage } from "./pages/group-items/single/registrations/new";
-import { GroupItemResultsPage } from "./pages/group-items/single/results";
 import { GroupItemReportsPage } from "./pages/group-items/single/reports";
 import { ItemEditPage } from "./pages/items/single/edit";
 import { GroupItemEditPage } from "./pages/group-items/single/edit";
@@ -68,7 +64,13 @@ const GroupResultReportPage = lazy(() =>
   }))
 );
 
-const queryClient = new QueryClient();
+const queryClient: QueryClient = new QueryClient({
+  // Programs, score sheets, entries and reports show the same things, so any
+  // change can make every one of them outdated.
+  mutationCache: new MutationCache({
+    onSuccess: () => queryClient.invalidateQueries(),
+  }),
+});
 
 function App() {
   return (
@@ -85,19 +87,21 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/" element={<DashboardPage />} />
+                <Route path="/" element={<ProgramsPage />} />
                 <Route path="/participants" element={<Outlet />}>
                   <Route index element={<ParticipantsPage />} />
-                  <Route path="new" element={<CreateParticipantsPage />} />
-                  <Route path="import" element={<ImportParticipantsPage />} />
-                  <Route
-                    path="edit/:participantId"
-                    element={<EditParticipantsPage />}
-                  />
+                  <Route element={<RepOnly forAllEvents />}>
+                    <Route path="new" element={<CreateParticipantsPage />} />
+                    <Route path="import" element={<ImportParticipantsPage />} />
+                    <Route
+                      path="edit/:participantId"
+                      element={<EditParticipantsPage />}
+                    />
+                  </Route>
                 </Route>
                 <Route path="/items" element={<RepOnly />}>
-                  <Route element={<ItemsPage />} index />
-                  <Route path=":itemId" element={<ItemLayout />}>
+                  <Route element={<Navigate to="/" replace />} index />
+                  <Route path=":itemId" element={<ProgramLayout kind="item" />}>
                     <Route element={<RepOnly />}>
                       <Route
                         path="registrations"
@@ -107,12 +111,15 @@ function App() {
                         path="registrations/new"
                         element={<NewRegistrationPage />}
                       />
-                      <Route element={<ItemsSinglePage />} index />
+                      <Route element={<ScoresPage kind="item" />} index />
                       <Route
                         path="certificates"
                         element={<SingleItemCertificatesPage />}
                       />
-                      <Route path="results" element={<ItemResultsPage />} />
+                      <Route
+                        path="results"
+                        element={<Navigate to=".." relative="path" replace />}
+                      />
                     </Route>
                     <Route element={<ManagerOnly />}>
                       <Route element={<ItemEditPage />} path="edit" />
@@ -128,10 +135,10 @@ function App() {
                   </Route>
                 </Route>
                 <Route path="/group-items" element={<RepOnly />}>
-                  <Route element={<GroupItemsPage />} index />
-                  <Route path=":itemId" element={<GroupItemLayout />}>
+                  <Route element={<Navigate to="/" replace />} index />
+                  <Route path=":itemId" element={<ProgramLayout kind="group-item" />}>
                     <Route element={<RepOnly />}>
-                      <Route element={<GroupItemsSinglePage />} index />
+                      <Route element={<ScoresPage kind="group-item" />} index />
                       <Route
                         path="registrations"
                         element={<SingleGroupItemRegistrationsPage />}
@@ -146,7 +153,7 @@ function App() {
                       />
                       <Route
                         path="results"
-                        element={<GroupItemResultsPage />}
+                        element={<Navigate to=".." relative="path" replace />}
                       />
                     </Route>
                     <Route element={<ManagerOnly />}>
@@ -166,20 +173,26 @@ function App() {
                   </Route>
                 </Route>
 
-                <Route path="/settings" element={<ControllerOnly />}>
+                <Route path="/certificates" element={<CertificatesPage />} />
+                <Route path="/activity" element={<ManagerOnly forAllEvents />}>
+                  <Route index element={<ActivityPage />} />
+                </Route>
+                <Route path="/settings" element={<ControllerOnly forAllEvents />}>
                   <Route index element={<Settings />} />
                 </Route>
-                <Route path="/admins" element={<ControllerOnly />}>
+                <Route path="/admins" element={<ControllerOnly forAllEvents />}>
                   <Route index element={<AdminsPage />} />
                 </Route>
                 <Route path="/events" element={<ControllerOnly />}>
                   <Route index element={<EventsPage />} />
-                  <Route path="new" element={<NewEventsPage />} />
+                  <Route element={<ControllerOnly forAllEvents />}>
+                    <Route path="new" element={<NewEventsPage />} />
+                  </Route>
                   <Route path="edit/:eventId" element={<EditEventsPage />} />
                   <Route path="view/:eventId" element={<EventSinglePage />} />
                 </Route>
 
-                <Route path="/sections" element={<ControllerOnly />}>
+                <Route path="/sections" element={<ControllerOnly forAllEvents />}>
                   <Route index element={<SectionsPage />} />
                   <Route path="new" element={<NewSectionPage />} />
                   <Route path=":sectionId/edit" element={<EditSectionPage />} />
@@ -198,25 +211,25 @@ function App() {
 
 export default App;
 
-const ManagerOnly = () => {
+const ManagerOnly = ({ forAllEvents }: { forAllEvents?: boolean }) => {
   return (
-    <ProtectedRoute requiredRole="manager">
+    <ProtectedRoute requiredRole="manager" forAllEvents={forAllEvents}>
       <Outlet />
     </ProtectedRoute>
   );
 };
 
-const ControllerOnly = () => {
+const ControllerOnly = ({ forAllEvents }: { forAllEvents?: boolean }) => {
   return (
-    <ProtectedRoute requiredRole="controller">
+    <ProtectedRoute requiredRole="controller" forAllEvents={forAllEvents}>
       <Outlet />
     </ProtectedRoute>
   );
 };
 
-const RepOnly = () => {
+const RepOnly = ({ forAllEvents }: { forAllEvents?: boolean }) => {
   return (
-    <ProtectedRoute requiredRole="rep">
+    <ProtectedRoute requiredRole="rep" forAllEvents={forAllEvents}>
       <Outlet />
     </ProtectedRoute>
   );

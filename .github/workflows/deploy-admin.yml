@@ -31,7 +31,8 @@ jobs:
         run: bun run build --filter @sports/admin
         env:
           VITE_API_URL: ${{ matrix.vite_api_url }}
-          VITE_CERTIFICATE_URL: https://cert-gen.pages.dev
+          # Printed in QR codes, so this has to be the address that stays.
+          VITE_CERTIFICATE_URL: https://certificates.gptcperinthalmanna.in
           VITE_CERT_IMAGE_URL: https://cert-image.amjedmgm.workers.dev
         
       - name: Deploy to Cloudflare Pages

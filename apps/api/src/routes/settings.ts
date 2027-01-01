@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { settings } from "@sports/database";
 import { eq } from "drizzle-orm";
+import { logActivity } from "../lib/activity";
 import { hono, zodValidator } from "../lib/api";
 import { requireRole } from "../middleware/auth";
 
@@ -41,6 +42,11 @@ const router = hono()
     if (rows.length) await db.batch([clear, db.insert(settings).values(rows)]);
     else await clear;
 
+    await logActivity(c, {
+      entity: "settings",
+      summary: "Changed the settings",
+      details: Object.entries(data).map(([key, value]) => `${key}: ${value}`),
+    });
     return c.json(data);
   });
 

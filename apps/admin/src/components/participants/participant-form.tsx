@@ -123,14 +123,14 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
           name="sectionId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Section</FormLabel>
+              <FormLabel>Department</FormLabel>
               <Select
                 onValueChange={(value) => field.onChange(Number(value))}
                 value={field.value?.toString() ?? ""}
               >
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select a section" />
+                    <SelectValue placeholder="Select a department" />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -146,7 +146,7 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
               </Select>
               <FormDescription className="text-xs">
                 {sections.length === 0
-                  ? "No sections found!. Add new section first"
+                  ? "No departments yet!. Add new section first"
                   : "Select a section/department/branch/trade for the participant."}
               </FormDescription>
               <FormMessage />
@@ -198,7 +198,7 @@ export function ParticipantForm({ onSubmit, isLoading }: ParticipantFormProps) {
         {image && <img src={image} className="w-full h-24 object-cover" />}
         <FileUpload onFileUpload={({ url }) => form.setValue("avatar", url)} />
         <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? "Creating..." : "Create Participant"}
+          {isLoading ? "Creating..." : "New participant"}
         </Button>
       </form>
     </Form>

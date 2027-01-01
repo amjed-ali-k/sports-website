@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sections } from "@sports/database";
 import { and, eq } from "drizzle-orm";
+import { describeChanges, logActivity, logEdit } from "../lib/activity";
 import { hono, toId, zodValidator } from "../lib/api";
 import { requireRole } from "../middleware/auth";
 
@@ -84,6 +85,11 @@ const router = hono()
       .returning()
       .get();
 
+    await logActivity(c, {
+      entity: "section",
+      entityId: section.id,
+      summary: `Added department ${section.name}`,
+    });
     return c.json(section, 201);
   })
   .put("/:id", requireRole("controller"), zodValidator(updateSectionSchema), async (c) => {
@@ -113,6 +119,18 @@ const router = hono()
       .where(eq(sections.id, id))
       .returning()
       .get();
+    await logEdit(c, {
+      entity: "section",
+      entityId: id,
+      summary: `Edited department ${section.name}`,
+      details: describeChanges(existingSection, section, {
+        name: "Name",
+        slug: "Short name",
+        color: "Colour",
+        logo: "Logo",
+        description: "Description",
+      }),
+    });
 
     return c.json(section);
   })
@@ -138,6 +156,10 @@ const router = hono()
 
     // Rejected by a foreign key (409) while participants still belong to it.
     await db.delete(sections).where(eq(sections.id, id));
+    await logActivity(c, {
+      entity: "section",
+      summary: `Deleted department ${existingSection.name}`,
+    });
     return c.json({ success: true });
   });
 

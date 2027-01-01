@@ -60,16 +60,16 @@ export const NewSectionPage = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">New Section</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">New department</h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Section Details</CardTitle>
+          <CardTitle>Department details</CardTitle>
           <CardDescription>
             Create a new section by filling the following form
           </CardDescription>
@@ -85,7 +85,7 @@ export const NewSectionPage = () => {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Section Name</FormLabel>
+                    <FormLabel>Name</FormLabel>
                     <Input {...field} value={field.value ?? ""} placeholder="e.g., Computer Science" />
                     <FormMessage />
                   </FormItem>
@@ -111,7 +111,7 @@ export const NewSectionPage = () => {
                 name="slug"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Section Slug</FormLabel>
+                    <FormLabel>Short name</FormLabel>
                     <Input {...field} value={field.value ?? ""} placeholder="e.g., CS, EL, EEE" />
                     <FormMessage />
                   </FormItem>

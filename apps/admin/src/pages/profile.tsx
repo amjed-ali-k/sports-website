@@ -118,8 +118,8 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="container max-w-2xl mx-auto py-6">
-      <h1 className="text-2xl font-bold mb-6">Profile Settings</h1>
+    <div className="max-w-xl">
+      <h1 className="display text-4xl lg:text-[42px]">Your profile</h1>
 
       <Card>
         <Tabs value={activeTab} onValueChange={setActiveTab}>

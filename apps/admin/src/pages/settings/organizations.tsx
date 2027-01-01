@@ -80,14 +80,14 @@ export default function OrganizationsEditForm() {
   }
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <p>Loading</p>;
   }
 
   return (
-    <div className="container mx-auto my-4">
+    <div >
       <Card>
         <CardHeader>
-          <CardTitle>Organization Settings</CardTitle>
+          <CardTitle>Organization</CardTitle>
           <CardDescription>Change organization details here</CardDescription>
         </CardHeader>
         <CardContent>

@@ -71,7 +71,7 @@ export function GroupItemEditPage() {
         ...values,
       });
       if ("error" in res) {
-        throw new Error("Failed to save item");
+        throw new Error("The program was not saved");
       } else {
         return res;
       }
@@ -80,7 +80,7 @@ export function GroupItemEditPage() {
       queryClient.invalidateQueries({ queryKey: ["group-items"] });
       toast({
         title: "Success",
-        description: "Item updated successfully",
+        description: "The program was saved",
       });
     },
     onError: (error) => {
@@ -97,11 +97,11 @@ export function GroupItemEditPage() {
   };
 
   const isLoading = itemsLoading;
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
 
   return (
-    <div className="container mx-auto py-6">
-      <h1 className="text-2xl font-bold">Edit Item</h1>
+    <div >
+      <h2 className="display mb-4 text-2xl">Edit program</h2>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-6">
@@ -112,7 +112,7 @@ export function GroupItemEditPage() {
                 <FormItem>
                   <FormLabel>Name</FormLabel>
                   <FormControl>
-                    <Input {...field} value={field.value ?? ""} placeholder="Enter item name" />
+                    <Input {...field} value={field.value ?? ""} placeholder="Program name" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -124,7 +124,7 @@ export function GroupItemEditPage() {
               name="pointsFirst"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>1st Points</FormLabel>
+                  <FormLabel>Points for first</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -142,7 +142,7 @@ export function GroupItemEditPage() {
               name="pointsSecond"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>2nd Points</FormLabel>
+                  <FormLabel>Points for second</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -160,7 +160,7 @@ export function GroupItemEditPage() {
               name="pointsThird"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>3rd Points</FormLabel>
+                  <FormLabel>Points for third</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -218,7 +218,7 @@ export function GroupItemEditPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="scheduled">Scheduled</SelectItem>
-                      <SelectItem value="on-going">On Going</SelectItem>
+                      <SelectItem value="on-going">On now</SelectItem>
                       <SelectItem value="finished">Finished</SelectItem>
                     </SelectContent>
                   </Select>
@@ -235,7 +235,7 @@ export function GroupItemEditPage() {
                   <div className="space-y-0.5">
                     <FormLabel className="text-base">Registration</FormLabel>
                     <FormDescription>
-                      Enable or disable registration to this item
+                      Enable or disable registration for this program
                     </FormDescription>
                   </div>
                   <FormControl>
@@ -279,7 +279,7 @@ export function GroupItemEditPage() {
             )}
           />
           <Button type="submit" className="w-fit">
-            Edit Item
+            Save
           </Button>
         </form>
       </Form>

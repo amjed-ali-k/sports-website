@@ -29,7 +29,7 @@ export default function SectionsPage() {
       queryClient.invalidateQueries({ queryKey: ["sections"] });
       toast({
         title: "Success",
-        description: "Section has been deleted successfully.",
+        description: "The department was deleted.",
       });
     },
     onError: (error) => {
@@ -42,18 +42,18 @@ export default function SectionsPage() {
   });
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <p>Loading</p>;
   }
 
   return (
-    <div className="container mx-auto my-6">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Sections</h1>
+    <div >
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">Departments</h1>
 
         <Button asChild>
           <Link to="/sections/new">
             <Plus className="mr-2 h-4 w-4" />
-            Add Section
+            New department
           </Link>
         </Button>
       </div>
@@ -62,7 +62,6 @@ export default function SectionsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Section ID</TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Logo</TableHead>
               <TableHead>Color</TableHead>
@@ -74,7 +73,6 @@ export default function SectionsPage() {
             {sections.length > 0 ? (
               sections.map((section) => (
                 <TableRow key={section.id}>
-                  <TableCell>{section.id}</TableCell>
                   <TableCell>
                     {section.name} {section.slug && `(${section.slug})`}
                   </TableCell>
@@ -108,7 +106,7 @@ export default function SectionsPage() {
                       onClick={() => {
                         if (
                           window.confirm(
-                            "Are you sure you want to delete this section?"
+                            "Are you sure you want to delete this department?"
                           )
                         ) {
                           deleteSection.mutate(section.id);
@@ -122,11 +120,11 @@ export default function SectionsPage() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={6} className="h-96">
+                <TableCell colSpan={5} className="h-96">
                   <EmptyState
                     icon={FolderIcon}
-                    title="No sections found"
-                    description="Get started by creating your first section."
+                    title="No departments yet"
+                    description="Get started by adding the first department."
                   />
                 </TableCell>
               </TableRow>

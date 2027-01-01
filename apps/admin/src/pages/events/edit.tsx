@@ -187,12 +187,12 @@ export default function EditEventsPage() {
     mutation.mutate(values);
   };
   const navigate = useNavigate();
-  if (isLoading) return <div>Loading...</div>;
+  if (isLoading) return <p>Loading</p>;
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">
           Edit event - {editingEvent?.name}
         </h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
@@ -261,7 +261,7 @@ export default function EditEventsPage() {
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid sm:grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
                   name="maxRegistrationPerParticipant"

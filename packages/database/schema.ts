@@ -258,6 +258,10 @@ export const admins = sqliteTable(
     role: text("role", {
       enum: ["rep", "manager", "controller", "super_admin"],
     }).notNull(),
+    /** The only events this admin can change. Null is all, and the organization. */
+    eventIds: text("event_ids", { mode: "json" }).$type<number[]>(),
+    /** Set while the admin may not sign in. */
+    disabledAt: text("disabled_at"),
     createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
     updatedAt: text("updated_at").default(sql`CURRENT_TIMESTAMP`)
     .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
@@ -347,3 +351,36 @@ export const pushOutbox = sqliteTable("push_outbox", {
     .notNull(),
   payload: text("payload").notNull(),
 });
+
+/** Every change admins make. Names are copied, so entries outlive what they are about. */
+export const activityLog = sqliteTable(
+  "activity_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    organizationId: integer("organization_id")
+      .references(() => organizations.id)
+      .notNull(),
+    adminId: integer("admin_id").notNull(),
+    adminName: text("admin_name").notNull(),
+    adminRole: text("admin_role").notNull(),
+    /** What kind of thing was changed. */
+    entity: text("entity").notNull(),
+    entityId: integer("entity_id"),
+    programKind: text("program_kind", { enum: ["item", "group-item"] }),
+    programId: integer("program_id"),
+    summary: text("summary").notNull(),
+    /** One line for each detail that changed. */
+    details: text("details", { mode: "json" }).$type<string[]>().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index("activity_org_idx").on(table.organizationId, table.id),
+    index("activity_program_idx").on(
+      table.programKind,
+      table.programId,
+      table.id
+    ),
+  ]
+);

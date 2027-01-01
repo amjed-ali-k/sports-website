@@ -7,6 +7,7 @@ import {
 } from "@sports/database";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { describeChanges, logActivity, logEdit, personName } from "../lib/activity";
 import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
 import { requireRole } from "../middleware/auth";
 
@@ -99,6 +100,11 @@ const router = hono()
       })
       .returning()
       .get();
+    await logActivity(c, {
+      entity: "participant",
+      entityId: participant.id,
+      summary: `Added participant ${personName(participant)}`,
+    });
     return c.json(participant, 201);
   })
   .get("/", async (c) => {
@@ -137,20 +143,36 @@ const router = hono()
       return c.json({ error: "Section not found" }, 404);
     }
 
+    const isTarget = and(
+      eq(participants.id, id),
+      eq(participants.organizationId, organizationId)
+    );
+    const existing = await db.select().from(participants).where(isTarget).get();
+    if (!existing) return c.json({ error: "Participant not found" }, 404);
+
     const updatedParticipant = await db
       .update(participants)
       .set(data)
-      .where(
-        and(
-          eq(participants.id, id),
-          eq(participants.organizationId, organizationId)
-        )
-      )
+      .where(isTarget)
       .returning()
       .get();
-    if (!updatedParticipant) {
-      return c.json({ error: "Participant not found" }, 404);
+    const details = describeChanges(existing, updatedParticipant, {
+      fullName: "Name",
+      chestNo: "Chest number",
+      no: "Number",
+      batch: "Batch",
+      gender: "Gender",
+      avatar: "Photo",
+    });
+    if (existing.sectionId !== updatedParticipant.sectionId) {
+      details.push("Department: changed");
     }
+    await logEdit(c, {
+      entity: "participant",
+      entityId: id,
+      summary: `Edited participant ${personName(updatedParticipant)}`,
+      details,
+    });
     return c.json(updatedParticipant);
   })
   .delete("/:id", requireRole("manager"), async (c) => {
@@ -180,9 +202,13 @@ const router = hono()
           eq(participants.organizationId, c.get("user").organizationId)
         )
       )
-      .returning({ id: participants.id })
+      .returning()
       .get();
     if (!deleted) return c.json({ error: "Participant not found" }, 404);
+    await logActivity(c, {
+      entity: "participant",
+      summary: `Deleted participant ${personName(deleted)}`,
+    });
     // SQLite reuses freed ids, so a later participant would inherit followers.
     await db
       .delete(pushFollows)

@@ -6,7 +6,7 @@ import {
   registrations,
   results,
 } from "@sports/database";
-import { and, eq } from "drizzle-orm";
+import { and, eq, getTableColumns } from "drizzle-orm";
 import {
   hono,
   programDetailsSchema,
@@ -14,6 +14,13 @@ import {
   zodValidator,
   type AppEnv,
 } from "../lib/api";
+import {
+  activityInsert,
+  describeChanges,
+  logActivity,
+  logEdit,
+  programName,
+} from "../lib/activity";
 import { alertInBackground, queueStarted } from "../lib/alerts";
 import { requireRole } from "../middleware/auth";
 
@@ -43,6 +50,21 @@ const updateItemSchema = z.object({
   ...programDetailsSchema.shape,
 });
 
+const LOGGED_FIELDS = {
+  name: "Name",
+  status: "Status",
+  startsAt: "Start",
+  venue: "Venue",
+  gender: "For",
+  pointsFirst: "Points for first",
+  pointsSecond: "Points for second",
+  pointsThird: "Points for third",
+  maxParticipants: "Most participants",
+  canRegister: "Registration open",
+  markType: "Measured by",
+  eventId: "Event",
+} as const;
+
 const findEvent = (
   db: AppEnv["Variables"]["db"],
   organizationId: number,
@@ -60,7 +82,7 @@ const findItem = (
   id: number
 ) =>
   db
-    .select({ id: items.id, status: items.status, startsAt: items.startsAt })
+    .select(getTableColumns(items))
     .from(items)
     .innerJoin(events, eq(items.eventId, events.id))
     .where(and(eq(items.id, id), eq(events.organizationId, organizationId)))
@@ -83,6 +105,11 @@ const router = hono()
     }
 
     const item = await db.insert(items).values(data).returning().get();
+    await logActivity(c, {
+      entity: "program",
+      program: { kind: "item", id: item.id },
+      summary: `Added ${programName(item)}`,
+    });
     return c.json(item, 201);
   })
   .get("/", async (c) => {
@@ -171,6 +198,12 @@ const router = hono()
       .returning()
       .get();
 
+    await logEdit(c, {
+      entity: "program",
+      program: { kind: "item", id },
+      summary: `Edited ${programName(updatedItem)}`,
+      details: describeChanges(existingItem, updatedItem, LOGGED_FIELDS),
+    });
     if (
       updatedItem.status === "on-going" &&
       existingItem.status !== "on-going"
@@ -204,6 +237,10 @@ const router = hono()
           and(eq(certificates.itemtype, "item"), eq(certificates.itemId, id))
         ),
       db.delete(items).where(eq(items.id, id)),
+      activityInsert(c, {
+        entity: "program",
+        summary: `Deleted ${programName(existingItem)} with its entries and results`,
+      }),
     ]);
 
     return c.json({ success: true });

@@ -28,7 +28,7 @@ export const GroupResultReportPage = () => {
     enabled: !!currentItem,
   });
 
-  if (!currentItem || !event) return <div>Item not found</div>;
+  if (!currentItem || !event) return <p>Program not found</p>;
 
   return (
     <PDFViewer className="w-full h-screen">
@@ -185,7 +185,7 @@ const ReportResultPdf = ({
                   <View
                     style={tw("border border-slate-200 px-1 py-1  w-[20%]")}
                   >
-                    <Text>Section</Text>
+                    <Text>Department</Text>
                   </View>
                   <View
                     style={tw("border border-slate-200 px-1 py-1  w-[20%]")}

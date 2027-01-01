@@ -1,3 +1,4 @@
+import { ProtectedView } from "@/lib/auth";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@sports/ui";
@@ -22,22 +23,24 @@ export default function ParticipantsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Participants</h1>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display text-4xl lg:text-[42px]">Participants</h1>
+        <ProtectedView forAllEvents>
+        <div className="flex flex-wrap gap-2">
           <Button asChild>
             <Link to="new">
               <Plus className="mr-2 h-4 w-4" />
-              Add Participant
+              New participant
             </Link>
           </Button>
-          <Button asChild>
+          <Button asChild variant="outline">
             <Link to="import">
               <Import className="mr-2 h-4 w-4" />
-              Import bulk
+              Import a list
             </Link>
           </Button>
         </div>
+        </ProtectedView>
       </div>
       <ParticipantList participants={participants} isLoading={isLoading} />
     </div>

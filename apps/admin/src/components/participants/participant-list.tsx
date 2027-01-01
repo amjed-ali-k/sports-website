@@ -1,5 +1,5 @@
+import { ProtectedView } from "@/lib/auth";
 import { Avatar, AvatarFallback, AvatarImage, Button } from "@sports/ui";
-import { formatDate } from "@/lib/utils";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -69,35 +69,29 @@ export function ParticipantList({
       {
         accessorKey: "sectionName",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Section" />
-        ),
-      },
-      {
-        accessorKey: "createdAt",
-        cell: ({ row }) =>
-          row.original.createdAt ? formatDate(row.original.createdAt) : "-",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Created at" />
+          <DataTableColumnHeader column={column} title="Department" />
         ),
       },
       {
         id: "actions",
         enableGlobalFilter: false,
         cell: ({ row }) => (
-          <Button size="icon" variant="ghost" asChild>
-            <Link to={`edit/${row.original.id}`}>
-              <Edit className="size-4" />
-            </Link>
-          </Button>
+          <ProtectedView forAllEvents>
+            <Button size="icon" variant="ghost" asChild>
+              <Link to={`edit/${row.original.id}`} aria-label={`Edit ${row.original.fullName}`}>
+                <Edit className="size-4" />
+              </Link>
+            </Button>
+          </ProtectedView>
         ),
-        header: "Actions",
+        header: "",
       },
     ],
     []
   );
 
   return (
-    <div className="">
+    <div >
       <DataTable filterPlaceholder="Search Participants" columns={columns} data={participants} isLoading={isLoading} />
     </div>
   );

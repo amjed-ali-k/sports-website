@@ -44,9 +44,9 @@ export const ImportParticipantsPage = () => {
   });
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Import Participants</h1>
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">Import participants</h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
           Cancel
         </Button>

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { admins, organizations } from "@sports/database";
 import bcrypt from "bcryptjs";
 import { hono, zodValidator } from "../lib/api";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, DISABLED } from "../middleware/auth";
 
 const loginSchema = z.object({
   email: z.string(),
@@ -39,6 +39,8 @@ const auth = hono()
       return c.json({ message: "Invalid credentials" }, 401);
     }
 
+    if (admin.disabledAt) return c.json({ message: DISABLED }, 403);
+
     // Token expires in 24 hours
     const exp = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
 
@@ -50,6 +52,7 @@ const auth = hono()
         role: admin.role,
         organizationId: admin.organizationId,
         avatar: admin.avatar,
+        eventIds: admin.eventIds,
         exp,
       },
       c.env.JWT_SECRET,

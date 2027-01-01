@@ -27,18 +27,26 @@ import { pushPublicRouter } from "./publicRoutes/push";
 import { recordsPublicRouter } from "./publicRoutes/records";
 import { queueReminders, sendQueuedAlerts } from "./lib/alerts";
 import type { AppEnv } from "./lib/api";
+import { eventScope } from "./middleware/event-scope";
 import { certificateRouter } from "./routes/certificates";
+import { scoresRouter } from "./routes/scores";
+import { activityRouter } from "./routes/activity";
+import { activityMiddleware } from "./lib/activity";
 
 export * from "./types";
 
 const api = hono()
   .use("*", authMiddleware)
+  .use("*", eventScope)
+  .use("*", activityMiddleware)
   .use("/admins/*", requireRole("controller"))
   .route("/profile", profileRouter)
   .route("/participants", participantsRouter)
   .route("/items", itemsRouter)
   .route("/registrations", registrationsRouter)
   .route("/results", resultsRouter)
+  .route("/scores", scoresRouter)
+  .route("/activity", activityRouter)
   .route("/events", eventsRouter)
   .route("/sections", sectionsRouter)
   .route("/admins", adminsRouter)

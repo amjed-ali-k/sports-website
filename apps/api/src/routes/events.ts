@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { events, groupItems, items } from "@sports/database";
-import { and, eq } from "drizzle-orm";
+import { admins, events, groupItems, items } from "@sports/database";
+import { and, eq, sql } from "drizzle-orm";
 import { hono, toId, zodValidator } from "../lib/api";
+import { describeChanges, logActivity, logEdit } from "../lib/activity";
+import { isOwnEvent } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
 
  const singleCertTemplate = z
@@ -65,6 +67,11 @@ const router = hono()
       .values({ ...data, organizationId })
       .returning()
       .get();
+    await logActivity(c, {
+      entity: "event",
+      entityId: event.id,
+      summary: `Added event ${event.name}`,
+    });
     return c.json(event, 201);
   })
   .get("/", async (c) => {
@@ -72,7 +79,12 @@ const router = hono()
     const allEvents = await db
       .select()
       .from(events)
-      .where(eq(events.organizationId, c.get("user").organizationId))
+      .where(
+        and(
+          eq(events.organizationId, c.get("user").organizationId),
+          isOwnEvent(c.get("user").eventIds)
+        )
+      )
       .all();
     return c.json(allEvents);
   })
@@ -124,6 +136,25 @@ const router = hono()
       .returning()
       .get();
 
+    await logEdit(c, {
+      entity: "event",
+      entityId: id,
+      summary: `Edited event ${updatedEvent.name}`,
+      details: describeChanges(existingEvent, updatedEvent, {
+        name: "Name",
+        startDate: "Start",
+        endDate: "End",
+        description: "Description",
+        registrationStartDate: "Registration opens",
+        registrationEndDate: "Registration closes",
+        maxRegistrationPerParticipant: "Programs per participant",
+        issuer: "Certificate issuer",
+        issuerDescription: "Issuer description",
+        certificateTemplates: "Certificate designs",
+        logo: "Logo",
+        image: "Image",
+      }),
+    });
     return c.json(updatedEvent);
   })
   .delete("/:id", requireRole("controller"), async (c) => {
@@ -158,7 +189,23 @@ const router = hono()
       );
     }
 
-    await db.delete(events).where(eq(events.id, id));
+    await db.batch([
+      db.delete(events).where(eq(events.id, id)),
+      // An id can be given to a new event, which nobody was let into. An admin
+      // whose last event this was keeps an empty list, which lets them into none.
+      db
+        .update(admins)
+        .set({
+          eventIds: sql`(select json_group_array(value) from json_each(${admins.eventIds}) where value <> ${id})`,
+        })
+        .where(
+          sql`${admins.eventIds} is not null and exists (select 1 from json_each(${admins.eventIds}) where value = ${id})`
+        ),
+    ]);
+    await logActivity(c, {
+      entity: "event",
+      summary: `Deleted event ${existingEvent.name}`,
+    });
     return c.json({ success: true });
   })
 

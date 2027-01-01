@@ -88,9 +88,9 @@ export const EditParticipantsPage = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="container max-w-4xl mx-auto py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">
+    <div className="max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="display text-4xl lg:text-[42px]">
           Edit Participant - {participant?.fullName}
         </h1>
         <Button variant="outline" onClick={() => navigate(-1)}>
@@ -172,14 +172,14 @@ export const EditParticipantsPage = () => {
                 name="sectionId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Section</FormLabel>
+                    <FormLabel>Department</FormLabel>
                     <Select
                       onValueChange={(value) => field.onChange(Number(value))}
                       value={field.value?.toString() ?? ""}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select a section" />
+                          <SelectValue placeholder="Select a department" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -195,7 +195,7 @@ export const EditParticipantsPage = () => {
                     </Select>
                     <FormDescription className="text-xs">
                       {sections.length === 0
-                        ? "No sections found!. Add new section first"
+                        ? "No departments yet!. Add new section first"
                         : "Select a section/department/branch/trade for the participant."}
                     </FormDescription>
                     <FormMessage />

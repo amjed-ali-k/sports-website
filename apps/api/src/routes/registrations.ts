@@ -8,7 +8,16 @@ import {
   sections,
 } from "@sports/database";
 import { and, eq, inArray } from "drizzle-orm";
+import type { Context } from "hono";
 import { z } from "zod";
+import {
+  activityInsert,
+  describeChanges,
+  logActivity,
+  logEdit,
+  personName,
+  programName,
+} from "../lib/activity";
 import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
 import { hasRole } from "../lib/roles";
 import { orgItemIds } from "../lib/scope";
@@ -38,6 +47,44 @@ const ownedBy = (
     inArray(registrations.itemId, orgItemIds(db, organizationId))
   );
 
+/** The registration with what the activity log needs to name it. */
+const findNamed = (
+  db: AppEnv["Variables"]["db"],
+  organizationId: number,
+  id: number
+) =>
+  db
+    .select({
+      status: registrations.status,
+      metaInfo: registrations.metaInfo,
+      itemId: registrations.itemId,
+      resultId: results.id,
+      person: { fullName: participants.fullName, chestNo: participants.chestNo },
+      item: { name: items.name, gender: items.gender },
+    })
+    .from(registrations)
+    .innerJoin(participants, eq(participants.id, registrations.participantId))
+    .innerJoin(items, eq(items.id, registrations.itemId))
+    .leftJoin(results, eq(results.registrationId, registrations.id))
+    .where(ownedBy(db, organizationId, id))
+    .get();
+
+const logUpdate = (
+  c: Context<AppEnv>,
+  before: NonNullable<Awaited<ReturnType<typeof findNamed>>>,
+  after: typeof registrations.$inferSelect
+) =>
+  logEdit(c, {
+    entity: "registration",
+    program: { kind: "item", id: before.itemId },
+    summary: `Changed ${personName(before.person)} in ${programName(before.item)}`,
+    details: describeChanges(
+      { status: before.status, metaInfo: before.metaInfo },
+      { status: after.status, metaInfo: after.metaInfo },
+      { status: "Attendance", metaInfo: "Note" }
+    ),
+  });
+
 const itemColumns = { id: items.id, name: items.name };
 
 const router = hono()
@@ -48,7 +95,11 @@ const router = hono()
 
     const [item, participant] = await Promise.all([
       db
-        .select({ gender: items.gender, canRegister: items.canRegister })
+        .select({
+          name: items.name,
+          gender: items.gender,
+          canRegister: items.canRegister,
+        })
         .from(items)
         .innerJoin(events, eq(items.eventId, events.id))
         .where(
@@ -59,7 +110,11 @@ const router = hono()
         )
         .get(),
       db
-        .select({ gender: participants.gender })
+        .select({
+          gender: participants.gender,
+          fullName: participants.fullName,
+          chestNo: participants.chestNo,
+        })
         .from(participants)
         .where(
           and(
@@ -101,6 +156,11 @@ const router = hono()
       .values({ ...data, status: "registered" })
       .returning()
       .get();
+    await logActivity(c, {
+      entity: "registration",
+      program: { kind: "item", id: data.itemId },
+      summary: `Entered ${personName(participant)} in ${programName(item)}`,
+    });
     return c.json(registration, 201);
   })
   .get("/", async (c) => {
@@ -163,6 +223,11 @@ const router = hono()
         return c.json({ error: "Nothing to update" }, 400);
       }
       const db = c.get("db");
+      const existing = await findNamed(
+        db,
+        c.get("user").organizationId,
+        toId(c.req.param("id"))
+      );
       const registration = await db
         .update(registrations)
         .set({ metaInfo, status })
@@ -171,9 +236,10 @@ const router = hono()
         )
         .returning()
         .get();
-      if (!registration) {
+      if (!registration || !existing) {
         return c.json({ error: "Registration not found" }, 404);
       }
+      await logUpdate(c, existing, registration);
       return c.json(registration);
     }
   )
@@ -181,12 +247,7 @@ const router = hono()
     const id = toId(c.req.param("id"));
     const db = c.get("db");
 
-    const registration = await db
-      .select({ itemId: registrations.itemId, resultId: results.id })
-      .from(registrations)
-      .leftJoin(results, eq(results.registrationId, registrations.id))
-      .where(ownedBy(db, c.get("user").organizationId, id))
-      .get();
+    const registration = await findNamed(db, c.get("user").organizationId, id);
     if (!registration) return c.json({ error: "Registration not found" }, 404);
     if (registration.resultId !== null) {
       return c.json(
@@ -209,6 +270,11 @@ const router = hono()
           )
         ),
       db.delete(registrations).where(eq(registrations.id, id)),
+      activityInsert(c, {
+        entity: "registration",
+        program: { kind: "item", id: registration.itemId },
+        summary: `Removed ${personName(registration.person)} from ${programName(registration.item)}`,
+      }),
     ]);
     return c.json({ success: true });
   })
@@ -218,6 +284,11 @@ const router = hono()
     zodValidator(z.object({ status: statusSchema })),
     async (c) => {
       const db = c.get("db");
+      const existing = await findNamed(
+        db,
+        c.get("user").organizationId,
+        toId(c.req.param("id"))
+      );
       const registration = await db
         .update(registrations)
         .set({ status: c.req.valid("json").status })
@@ -226,9 +297,10 @@ const router = hono()
         )
         .returning()
         .get();
-      if (!registration) {
+      if (!registration || !existing) {
         return c.json({ error: "Registration not found" }, 404);
       }
+      await logUpdate(c, existing, registration);
       return c.json(registration);
     }
   )

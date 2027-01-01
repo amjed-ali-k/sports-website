@@ -1,2 +1,51 @@
 @import "tailwindcss";
 @import "@sports/ui/styles.css";
+@import "@fontsource-variable/anek-latin/wdth.css";
+
+/* The same ink on white as the public site. Colour is for departments and states. */
+:root {
+  --background: 0 0% 100%;
+  --foreground: 229 22% 10%;
+  --card-foreground: 229 22% 10%;
+  --popover-foreground: 229 22% 10%;
+  --muted: 220 27% 96%;
+  --muted-foreground: 223 11% 38%;
+  --secondary: 220 27% 96%;
+  --secondary-foreground: 229 22% 10%;
+  --accent: 220 27% 93%;
+  --accent-foreground: 229 22% 10%;
+  --primary: 229 22% 10%;
+  --primary-foreground: 0 0% 100%;
+  --destructive: 4 74% 42%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 218 19% 89%;
+  --input: 221 10% 58%;
+  --ring: 229 22% 10%;
+}
+
+@theme inline {
+  --font-body: "Anek Latin Variable", system-ui, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --color-good: #0a7f4f;
+  --color-waiting: #9a5b00;
+}
+
+/* Condensed style for titles and numbers. */
+@utility display {
+  font-stretch: 75%;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@layer base {
+  body {
+    font-weight: 500;
+  }
+  /* Comfortable to tap, and no zooming in on iPhones. */
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
