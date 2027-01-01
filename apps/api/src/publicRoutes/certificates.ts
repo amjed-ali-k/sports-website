@@ -13,6 +13,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 import {
   certificateTypeSchema,
   issueCertificate,
@@ -50,11 +51,11 @@ const findEntitlements = async (db: Db, eventId: number, chestNo: string) => {
     .select({
       id: participants.id,
       name: participants.fullName,
-      chestNo: participants.chestNo,
+      chestNo: chestNoIn(eventId),
       sectionId: participants.sectionId,
     })
     .from(participants)
-    .where(and(eq(participants.chestNo, chestNo), isInEvent(eventId)))
+    .where(and(eq(chestNoIn(eventId), chestNo), isInEvent(eventId)))
     .get();
   if (!event || !participant) {
     throw new HTTPException(404, { message: "Chest number not found" });

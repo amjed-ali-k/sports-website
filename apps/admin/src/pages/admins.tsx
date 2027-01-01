@@ -136,7 +136,7 @@ export default function AdminsPage() {
       </ul>
 
       <Dialog open={editing !== undefined} onOpenChange={() => setEditing(undefined)}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto">
+        <DialogContent>
           {editing !== undefined && (
             <AdminForm
               admin={editing}

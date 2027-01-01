@@ -32,7 +32,6 @@ const formSchema = z.object({
   gender: z.enum(["male", "female"]),
   avatar: z.string().nullish(),
   no: z.string().nullish(),
-  chestNo: z.string().nullish(),
 });
 
 type ParticipantFormValues = z.infer<typeof formSchema>;
@@ -47,7 +46,7 @@ export const EditParticipantsPage = () => {
   });
 
   const { data: participants = [] } = useQuery({
-    queryKey: ["participants"],
+    queryKey: ["participants", undefined],
     queryFn: () => apiClient.getParticipants(),
   });
 
@@ -142,26 +141,6 @@ export const EditParticipantsPage = () => {
                       Enter the unique identification number. Eg. Admission no,
                       Registration No etc. It can be used to identify
                       participants in later events.
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-               <FormField
-                control={form.control}
-                name="chestNo"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Chest No</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="42"
-                        {...field}
-                        value={field.value || ""}
-                      />
-                    </FormControl>
-                    <FormDescription className="text-xs">
-                      Optional Chest No
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

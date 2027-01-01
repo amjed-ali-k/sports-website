@@ -138,7 +138,7 @@ describe("activity log", () => {
     await t.create(`/api/groups/items/${s.groupItem.id}`, { venue: "Hall" }, "PUT");
     await t.create(`/api/groups/items/${s.groupItem.id}`, undefined, "DELETE");
     await t.create(`/api/items/${s.item.id}`, undefined, "DELETE");
-    await t.create(`/api/participants/${s.dan.id}`, { fullName: "Dan B", sectionId: s.b.id, gender: "male", batch: "B1", chestNo: "44", no: "" }, "PUT");
+    await t.create(`/api/participants/${s.dan.id}`, { fullName: "Dan B", sectionId: s.b.id, gender: "male", batch: "B1", no: "" }, "PUT");
     await t.create(`/api/participants/${s.dan.id}`, undefined, "DELETE");
     await t.create(`/api/sections/${s.a.id}`, { color: "#ff0000" }, "PUT");
     await t.create("/api/settings", { theme: "x" }, "PUT");
@@ -157,7 +157,7 @@ describe("activity log", () => {
       "Entered a group in Relay", "Edited a group in Relay", "Scored Relay", "Removed a result from Relay",
       "Removed a group from Relay", "Edited Relay", "Deleted Relay with its entries and results",
       "Deleted 100m, men with its entries and results",
-      "Edited participant 44 Dan B", "Deleted participant 44 Dan B", "Edited department Civil",
+      "Edited participant Dan B", "Deleted participant Dan B", "Edited department Civil",
       "Changed the settings", "Changed the organization", "Changed their own password",
     ]);
     expect(all.find((e: any) => e.summary === "Edited Relay").details).toEqual(["Venue: Hall, was none"]);

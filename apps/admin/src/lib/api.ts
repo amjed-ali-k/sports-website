@@ -102,9 +102,33 @@ class ApiClient {
   }
 
   // Participants
-  async getParticipants() {
-    const response = await this.client.api.participants.$get({});
+  /** Everyone, with their chest numbers in the event. */
+  async getParticipants(eventId?: number) {
+    const response = await this.client.api.participants.$get({
+      query: { eventId: eventId?.toString() },
+    });
     return response.json();
+  }
+
+  async setChestNumber(eventId: number, participantId: number, chestNo: string) {
+    const response = await this.client.api["chest-numbers"][":eventId"][
+      ":participantId"
+    ].$put({
+      param: { eventId: eventId.toString(), participantId: participantId.toString() },
+      json: { chestNo },
+    });
+    return response.json();
+  }
+
+  async copyChestNumbers(eventId: number, from: number, replace: boolean) {
+    const response = await this.client.api["chest-numbers"][":eventId"].copy.$post({
+      param: { eventId: eventId.toString() },
+      json: { from, replace },
+    });
+    return response.json() as Promise<{
+      same: number;
+      different: { name: string; wanted: string; chestNo: string | null }[];
+    }>;
   }
 
   async getParticipant(id: number) {
@@ -118,7 +142,10 @@ class ApiClient {
     data: Omit<
       Participant,
       "id" | "organizationId" | "createdAt" | "updatedAt"
-    >
+    > & {
+      /** Gives them a number in this event: `chestNo`, or the next one. */
+      eventId?: number;
+    }
   ) {
     const response = await this.client.api.participants.$post({
       json: data,
@@ -128,7 +155,10 @@ class ApiClient {
 
   async updateParticipant(
     id: number,
-    data: Omit<Participant, "id" | "createdAt" | "organizationId" | "updatedAt">
+    data: Omit<
+      Participant,
+      "id" | "createdAt" | "organizationId" | "updatedAt" | "chestNo"
+    >
   ) {
     const response = await this.client.api.participants[":id"].$put({
       param: { id: id.toString() },

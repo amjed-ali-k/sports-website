@@ -1,4 +1,5 @@
 import {
+  chestNumbers,
   certificates,
   events,
   items,
@@ -19,6 +20,7 @@ import {
   programName,
 } from "../lib/activity";
 import { hono, toId, zodValidator, type AppEnv } from "../lib/api";
+import { chestNoIn, giveNumbers } from "../lib/chest-numbers";
 import { hasRole } from "../lib/roles";
 import { orgItemIds } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
@@ -59,7 +61,7 @@ const findNamed = (
       metaInfo: registrations.metaInfo,
       itemId: registrations.itemId,
       resultId: results.id,
-      person: { fullName: participants.fullName, chestNo: participants.chestNo },
+      person: { fullName: participants.fullName, chestNo: chestNoIn(items.eventId) },
       item: { name: items.name, gender: items.gender },
     })
     .from(registrations)
@@ -96,6 +98,7 @@ const router = hono()
     const [item, participant] = await Promise.all([
       db
         .select({
+          eventId: items.eventId,
           name: items.name,
           gender: items.gender,
           canRegister: items.canRegister,
@@ -113,7 +116,6 @@ const router = hono()
         .select({
           gender: participants.gender,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
         })
         .from(participants)
         .where(
@@ -156,10 +158,21 @@ const router = hono()
       .values({ ...data, status: "registered" })
       .returning()
       .get();
+    await giveNumbers(db, item.eventId, [data.participantId]);
+    const { chestNo } = (await db
+      .select({ chestNo: chestNumbers.chestNo })
+      .from(chestNumbers)
+      .where(
+        and(
+          eq(chestNumbers.eventId, item.eventId),
+          eq(chestNumbers.participantId, data.participantId)
+        )
+      )
+      .get())!;
     await logActivity(c, {
       entity: "registration",
       program: { kind: "item", id: data.itemId },
-      summary: `Entered ${personName(participant)} in ${programName(item)}`,
+      summary: `Entered ${personName({ ...participant, chestNo })} in ${programName(item)}`,
     });
     return c.json(registration, 201);
   })
@@ -171,7 +184,7 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: sections.id,
           sectionName: sections.name,
           batch: participants.batch,
@@ -199,7 +212,7 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
         },
         item: itemColumns,
       })
@@ -312,11 +325,12 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: participants.sectionId,
         },
       })
       .from(registrations)
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
       .where(
         and(

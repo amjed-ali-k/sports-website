@@ -14,6 +14,7 @@ import {
   zodValidator,
   type AppEnv,
 } from "../lib/api";
+import { moveNumbers } from "../lib/chest-numbers";
 import {
   activityInsert,
   describeChanges,
@@ -198,6 +199,19 @@ const router = hono()
       .returning()
       .get();
 
+    if (updatedItem.eventId !== existingItem.eventId) {
+      const entered = await db
+        .select({ id: registrations.participantId })
+        .from(registrations)
+        .where(eq(registrations.itemId, id))
+        .all();
+      await moveNumbers(
+        db,
+        existingItem.eventId,
+        updatedItem.eventId,
+        entered.map((row) => row.id)
+      );
+    }
     await logEdit(c, {
       entity: "program",
       program: { kind: "item", id },

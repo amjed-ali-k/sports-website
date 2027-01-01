@@ -1,6 +1,9 @@
 import * as schema from "@sports/database";
 
-export type Participant = typeof schema.participants.$inferInsert;
+export type Participant = Omit<
+  typeof schema.participants.$inferInsert,
+  "oldChestNo"
+> & { chestNo?: string | null };
 export type Section = typeof schema.sections.$inferInsert;
 export type Item = typeof schema.items.$inferInsert;
 export type Category = typeof schema.events.$inferInsert;

@@ -27,6 +27,7 @@ import {
   queueStarted,
 } from "../lib/alerts";
 import { hono, markSchema, toId, zodValidator, type AppEnv } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 import { hasRole } from "../lib/roles";
 import { isOwnEvent } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
@@ -174,11 +175,11 @@ type Entry = {
   mark: number | null;
 };
 
-const listIndividuals = async (db: Db, itemId: number): Promise<Entry[]> => {
+const listIndividuals = async (db: Db, eventId: number, itemId: number): Promise<Entry[]> => {
   const rows = await db
     .select({
       id: registrations.id,
-      chestNo: participants.chestNo,
+      chestNo: chestNoIn(eventId),
       name: participants.fullName,
       sectionId: participants.sectionId,
       attendance: registrations.status,
@@ -194,7 +195,11 @@ const listIndividuals = async (db: Db, itemId: number): Promise<Entry[]> => {
   return rows.map((row) => ({ ...row, members: [] }));
 };
 
-const listGroups = async (db: Db, groupItemId: number): Promise<Entry[]> => {
+const listGroups = async (
+  db: Db,
+  eventId: number,
+  groupItemId: number
+): Promise<Entry[]> => {
   const rows = await db
     .select({
       id: groupRegistrations.id,
@@ -202,7 +207,7 @@ const listGroups = async (db: Db, groupItemId: number): Promise<Entry[]> => {
       sectionId: groupRegistrations.sectionId,
       members: sql<string>`(
         select json_group_array(json_object(
-          'chestNo', ${participants.chestNo},
+          'chestNo', ${chestNoIn(eventId)},
           'fullName', ${participants.fullName},
           'sectionId', ${participants.sectionId}
         ))
@@ -241,8 +246,11 @@ const listGroups = async (db: Db, groupItemId: number): Promise<Entry[]> => {
   });
 };
 
-const listEntries = (db: Db, kind: ProgramKind, id: number) =>
-  kind === "item" ? listIndividuals(db, id) : listGroups(db, id);
+const listEntries = (
+  db: Db,
+  kind: ProgramKind,
+  { id, eventId }: { id: number; eventId: number }
+) => (kind === "item" ? listIndividuals(db, eventId, id) : listGroups(db, eventId, id));
 
 const listHistory = (db: Db, kind: ProgramKind, id: number) =>
   db
@@ -282,7 +290,7 @@ const loadSheet = async (
 ) => {
   const program = await findProgram(db, organizationId, kind, id);
   const [entries, history, edit] = await Promise.all([
-    listEntries(db, kind, id),
+    listEntries(db, kind, program),
     listHistory(db, kind, id),
     lastEdit(db, kind, id),
   ]);

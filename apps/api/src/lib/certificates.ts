@@ -17,6 +17,7 @@ import { sign } from "hono/jwt";
 import { v7 as uuid } from "uuid";
 import { z } from "zod";
 import type { AppEnv } from "./api";
+import { chestNoIn } from "./chest-numbers";
 
 type Db = AppEnv["Variables"]["db"];
 
@@ -69,7 +70,7 @@ export const listAchievements = async (
   const person = {
     participantId: participants.id,
     name: participants.fullName,
-    chestNo: participants.chestNo,
+    chestNo: chestNoIn(eventId),
     sectionId: participants.sectionId,
   };
 

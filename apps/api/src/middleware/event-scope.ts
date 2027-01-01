@@ -138,6 +138,11 @@ const RULES: [method: RegExp, path: RegExp, targets: Targets][] = [
     /^\/certificates\/new$/,
     (_, body) => [[ofKind(body.itemType), body.itemId]],
   ],
+  [
+    /^(?:PUT|POST)$/,
+    /^\/chest-numbers\/(\d+)\/(?:\d+|copy)$/,
+    ([id]) => [[ofEvent, id]],
+  ],
   // It only takes what is part of the event.
   [/^POST$/, /^\/certificates\/prepare$/, (_, body) => [[ofEvent, body.eventId]]],
 ];

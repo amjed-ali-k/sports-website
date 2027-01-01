@@ -28,6 +28,7 @@ import { recordsPublicRouter } from "./publicRoutes/records";
 import { queueReminders, sendQueuedAlerts } from "./lib/alerts";
 import type { AppEnv } from "./lib/api";
 import { eventScope } from "./middleware/event-scope";
+import { chestNumbersRouter } from "./routes/chest-numbers";
 import { certificateRouter } from "./routes/certificates";
 import { scoresRouter } from "./routes/scores";
 import { activityRouter } from "./routes/activity";
@@ -55,6 +56,7 @@ const api = hono()
   .route("/stats", statsRouter)
   .route("/file", filerouter)
   .route("/certificates", certificateRouter)
+  .route("/chest-numbers", chestNumbersRouter)
 
 const publicRouter = hono()
   .route("/envts", eventPublicrouter)

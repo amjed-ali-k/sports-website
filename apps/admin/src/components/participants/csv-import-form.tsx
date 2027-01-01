@@ -15,15 +15,31 @@ export interface CSVRow {
   chestNo?: string;
 }
 
-const REQUIRED_FIELDS = ["fullName", "sectionId", "batch", "gender", "no"];
+const REQUIRED_FIELDS = ["fullName", "department", "batch", "gender", "no"];
 
-const parseRow = (row: Record<string, string | undefined>): CSVRow | null => {
+type Section = { id: number; name: string; slug: string | null };
+
+/** By name or short name, or by the ID that older lists have. */
+const findSection = (sections: Section[], text: string) => {
+  const wanted = text.toLowerCase();
+  return sections.find(
+    ({ id, name, slug }) =>
+      name.trim().toLowerCase() === wanted ||
+      slug?.trim().toLowerCase() === wanted ||
+      String(id) === wanted
+  );
+};
+
+const parseRow = (
+  row: Record<string, string | undefined>,
+  sections: Section[]
+): CSVRow | null => {
   const text = (field: string) => row[field]?.trim() ?? "";
-  const sectionId = Number(text("sectionId"));
+  const sectionId = findSection(sections, text("department"))?.id;
   const gender = text("gender").toLowerCase();
   if (
     REQUIRED_FIELDS.some((field) => !text(field)) ||
-    !Number.isInteger(sectionId) ||
+    !sectionId ||
     (gender !== "male" && gender !== "female")
   ) {
     return null;
@@ -42,9 +58,10 @@ const parseRow = (row: Record<string, string | undefined>): CSVRow | null => {
 interface CSVImportFormProps {
   onImport: (data: CSVRow[]) => void;
   isLoading: boolean;
+  sections: Section[];
 }
 
-export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
+export function CSVImportForm({ onImport, isLoading, sections }: CSVImportFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>("");
 
@@ -58,7 +75,9 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
     Papa.parse<Record<string, string | undefined>>(file, {
       header: true,
       skipEmptyLines: "greedy",
-      transformHeader: (header) => header.trim(),
+      // Older lists have the department's ID in this column.
+      transformHeader: (header) =>
+        header.trim() === "sectionId" ? "department" : header.trim(),
       complete: ({ data, meta }) => {
         const missingFields = REQUIRED_FIELDS.filter(
           (field) => !meta.fields?.includes(field)
@@ -68,7 +87,7 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
           return;
         }
 
-        const rows = data.map(parseRow);
+        const rows = data.map((row) => parseRow(row, sections));
         // +2: rows are counted from 1 and the first line holds the headers.
         const invalidLines = rows.flatMap((row, i) => (row ? [] : [i + 2]));
         if (invalidLines.length > 0) {
@@ -121,7 +140,10 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
         <p>CSV file should contain the following columns:</p>
         <ul className="list-disc list-inside mt-2">
           <li>fullName (required)</li>
-          <li>sectionId (required, number)</li>
+          <li>
+            department (required, its name or short name:{" "}
+            {sections.map(({ name, slug }) => slug || name).join(", ")})
+          </li>
           <li>batch (required)</li>
           <li>gender (required, 'male' or 'female')</li>
           <li>
@@ -129,7 +151,10 @@ export function CSVImportForm({ onImport, isLoading }: CSVImportFormProps) {
             admission number)
           </li>
           <li>avatar (optional, URL)</li>
-          <li>chestNo (optional, generated if left blank)</li>
+          <li>
+            chestNo (optional, for the event above; the next number of the department if left
+            blank)
+          </li>
         </ul>
       </div>
     </div>

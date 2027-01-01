@@ -23,6 +23,7 @@ import { Input } from "@sports/ui";
 import { Button } from "@sports/ui";
 import { FileUpload } from "@/components/file-upload";
 import { useNavigate } from "react-router-dom";
+import { EventSelect, useEvents } from "@/lib/events";
 
 const formSchema = z.object({
   fullName: z.string().min(1, "Full name is required"),
@@ -38,6 +39,7 @@ type ParticipantFormValues = z.infer<typeof formSchema>;
 
 export const CreateParticipantsPage = () => {
   const queryClient = useQueryClient();
+  const { events = [], event, choose } = useEvents();
 
   const { data: sections = [] } = useQuery({
     queryKey: ["sections"],
@@ -53,7 +55,7 @@ export const CreateParticipantsPage = () => {
 
   const createParticipant = useMutation({
     mutationFn: (data: ParticipantFormValues) =>
-      apiClient.createParticipant(data),
+      apiClient.createParticipant({ ...data, eventId: event?.id }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["participants"] });
       const _data = "error" in data ? null : data;
@@ -219,12 +221,20 @@ export const CreateParticipantsPage = () => {
                   </FormItem>
                 )}
               />
+              {events.length > 1 && (
+                <div className="grid gap-2">
+                  <p className="text-sm font-medium">Event of the chest number</p>
+                  <EventSelect events={events} event={event} onChoose={choose} />
+                </div>
+              )}
               <FormField
                 control={form.control}
                 name="chestNo"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Chest No</FormLabel>
+                    <FormLabel>
+                      Chest number{event && ` in ${event.name}`}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         placeholder="42"
@@ -233,7 +243,7 @@ export const CreateParticipantsPage = () => {
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Generated automatically if left blank
+                      The next number of their department if left blank
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

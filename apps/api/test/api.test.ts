@@ -138,7 +138,7 @@ describe("participants", () => {
     expect([s.ann, s.bob, s.cal, s.dan].map((p) => p.chestNo)).toEqual(["1", "2", "3", "4"]);
     const add = (chestNo?: string) =>
       t.create("/api/participants", {
-        fullName: "N", sectionId: s.b.id, batch: "B", gender: "male", chestNo,
+        fullName: "N", sectionId: s.b.id, batch: "B", gender: "male", chestNo, eventId: s.event.id,
       });
     await add("99");
     await add("100");

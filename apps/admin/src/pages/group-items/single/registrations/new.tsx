@@ -69,8 +69,9 @@ export function NewGroupItemRegistrationPage() {
   });
 
   const { data: participants, isLoading: participantsLoading } = useQuery({
-    queryKey: ["participants"],
-    queryFn: () => apiClient.getParticipants(),
+    queryKey: ["participants", selectedItem?.eventId],
+    queryFn: () => apiClient.getParticipants(selectedItem?.eventId),
+    enabled: !!selectedItem,
   });
 
   const mutation = useMutation({
@@ -267,7 +268,9 @@ export function NewGroupItemRegistrationPage() {
                           {participant.fullName}
                         </CardTitle>
                         <CardDescription>
-                          Chest No: {participant.chestNo} {participant.no && ` - ID No: ${participant.no}`}
+                          {participant.chestNo
+                            ? `Chest number ${participant.chestNo}`
+                            : "Gets a chest number when added"} {participant.no && `, ID ${participant.no}`}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="p-4 pt-0">

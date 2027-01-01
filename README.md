@@ -144,6 +144,13 @@ once and can't sign in.
 Every change is recorded with the name of the admin who made it. Managers and above
 see them on the Activity page, and each program lists its own under Scores.
 
+### Chest numbers
+
+Each event has its own, and nobody shares one within an event. Somebody without a number
+gets the next one of their department when they are entered in a program. To use the
+numbers of another event, choose Copy chest numbers on the Participants page. Copying
+again fills in people who were added since.
+
 ### Entering scores
 
 Open a program from the first page of the dashboard. Type a chest number and press

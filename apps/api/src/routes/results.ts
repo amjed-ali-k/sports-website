@@ -22,6 +22,7 @@ import {
   zodValidator,
   type AppEnv,
 } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 import { orgItemIds } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
 
@@ -71,7 +72,7 @@ const describe = async (
 ) => {
   const row = (await db
     .select({
-      person: { fullName: participants.fullName, chestNo: participants.chestNo },
+      person: { fullName: participants.fullName, chestNo: chestNoIn(items.eventId) },
       item: { name: items.name, gender: items.gender },
     })
     .from(registrations)
@@ -143,13 +144,14 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: participants.sectionId,
           sectionName: sections.name,
         },
       })
       .from(results)
       .innerJoin(registrations, eq(results.registrationId, registrations.id))
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
       .innerJoin(sections, eq(sections.id, participants.sectionId))
       .where(
@@ -175,13 +177,14 @@ const router = hono()
         participant: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           sectionId: participants.sectionId,
         },
       })
       .from(results)
       .where(eq(results.itemId, itemId))
       .innerJoin(registrations, eq(results.registrationId, registrations.id))
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(registrations.participantId, participants.id))
       .all();
 

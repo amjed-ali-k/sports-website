@@ -6,6 +6,7 @@ import {
   real,
   index,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/sqlite-core";
 
 export const sections = sqliteTable("sections", {
@@ -25,7 +26,11 @@ export const sections = sqliteTable("sections", {
 
 export const participants = sqliteTable("participants", {
   id: integer("id").primaryKey(),
-  chestNo: text("chest_no"),
+  /**
+   * From before each event had its own, see `chestNumbers`. Nothing uses it. It is
+   * kept so that the release before still runs on this database.
+   */
+  oldChestNo: text("chest_no"),
   fullName: text("full_name").notNull(),
   no: text("no").unique(),
   sectionId: integer("section_id")
@@ -45,6 +50,24 @@ export const participants = sqliteTable("participants", {
     .notNull()
     .$onUpdate(() => sql`CURRENT_TIMESTAMP`),
 });
+
+/** The number somebody wears in an event. Events may share numbers, by copying them. */
+export const chestNumbers = sqliteTable(
+  "chest_numbers",
+  {
+    eventId: integer("event_id")
+      .references(() => events.id, { onDelete: "cascade" })
+      .notNull(),
+    participantId: integer("participant_id")
+      .references(() => participants.id, { onDelete: "cascade" })
+      .notNull(),
+    chestNo: text("chest_no").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.participantId] }),
+    uniqueIndex("chest_numbers_event_no_idx").on(table.eventId, table.chestNo),
+  ]
+);
 
 type Cert = {
   certificateElements: {

@@ -30,6 +30,7 @@ import {
   zodValidator,
   type AppEnv,
 } from "../lib/api";
+import { chestNoIn, giveNumbers, moveNumbers } from "../lib/chest-numbers";
 import { hasRole } from "../lib/roles";
 import { orgEventIds, orgGroupItemIds } from "../lib/scope";
 import { requireRole } from "../middleware/auth";
@@ -103,7 +104,7 @@ const LOGGED_FIELDS = {
 const participantsJson = sql<string>`json_group_array(json_object(
   'id', ${participants.id},
   'name', ${participants.fullName},
-  'chestNo', ${participants.chestNo},
+  'chestNo', ${chestNoIn(groupItems.eventId)},
   'sectionId', ${participants.sectionId},
   'sectionName', ${sections.name},
   'batch', ${participants.batch}
@@ -208,10 +209,11 @@ const findRegistration = (db: Db, organizationId: number, id: number) =>
 /** The group as the activity log names it. */
 const groupLine = async (
   db: Db,
+  eventId: number,
   registration: typeof groupRegistrations.$inferSelect
 ) => {
   const members = await db
-    .select({ chestNo: participants.chestNo, fullName: participants.fullName })
+    .select({ chestNo: chestNoIn(eventId), fullName: participants.fullName })
     .from(participants)
     .where(
       sql`${participants.id} in (select value from json_each(${registration.participantIds}))`
@@ -323,6 +325,13 @@ export const groupsRouter = hono()
         .where(inOrg)
         .returning()
         .get();
+      if (item.eventId !== existing.eventId) {
+        const members = await db.all<{ id: number }>(sql`
+          select distinct member.value as id
+          from ${groupRegistrations}, json_each(${groupRegistrations.participantIds}) as member
+          where ${groupRegistrations.groupItemId} = ${id}`);
+        await moveNumbers(db, existing.eventId, item.eventId, members.map((row) => row.id));
+      }
       await logEdit(c, {
         entity: "program",
         program: { kind: "group-item", id },
@@ -412,11 +421,12 @@ export const groupsRouter = hono()
         .values({ ...data, participantIds: JSON.stringify(data.participantIds) })
         .returning()
         .get();
+      await giveNumbers(db, groupItem.eventId, data.participantIds);
       await logActivity(c, {
         entity: "registration",
         program: { kind: "group-item", id: groupItem.id },
         summary: `Entered a group in ${programName(groupItem)}`,
-        details: [await groupLine(db, registration)],
+        details: [await groupLine(db, groupItem.eventId, registration)],
       });
       return c.json(registration, 201);
     }
@@ -475,9 +485,10 @@ export const groupsRouter = hono()
         .where(eq(groupRegistrations.id, id))
         .returning()
         .get();
+      if (participantIds) await giveNumbers(db, existing.item.eventId, participantIds);
       const [before, after] = [
-        await groupLine(db, existing.registration),
-        await groupLine(db, registration),
+        await groupLine(db, existing.item.eventId, existing.registration),
+        await groupLine(db, existing.item.eventId, registration),
       ];
       await logEdit(c, {
         entity: "registration",
@@ -507,7 +518,7 @@ export const groupsRouter = hono()
       );
     }
 
-    const details = [await groupLine(db, existing.registration)];
+    const details = [await groupLine(db, existing.item.eventId, existing.registration)];
     await db.delete(groupRegistrations).where(eq(groupRegistrations.id, id));
     await logActivity(c, {
       entity: "registration",
@@ -566,7 +577,7 @@ export const groupsRouter = hono()
         entity: "score",
         program: { kind: "group-item", id: item.id },
         summary: `Scored ${programName(item)}`,
-        details: [`${position}: ${await groupLine(db, existing.registration)}`],
+        details: [`${position}: ${await groupLine(db, existing.item.eventId, existing.registration)}`],
       });
       await alertInBackground(c, (db) => queueGroupResult(db, result));
       return c.json(result, 201);
@@ -592,6 +603,7 @@ export const groupsRouter = hono()
         itemId: groupResults.groupItemId,
         position: groupResults.position,
         members: groupRegistrations.participantIds,
+        eventId: groupItems.eventId,
         registration: groupRegistrations,
         item: groupItems,
       })
@@ -614,7 +626,7 @@ export const groupsRouter = hono()
     if (!result) return c.json({ error: "Group result not found" }, 404);
 
     const details = [
-      `${result.position}: ${await groupLine(db, result.registration)}`,
+      `${result.position}: ${await groupLine(db, result.eventId, result.registration)}`,
     ];
     // The members' prize certificates are no longer true.
     await db.batch([

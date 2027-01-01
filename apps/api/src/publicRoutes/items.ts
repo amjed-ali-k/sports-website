@@ -9,6 +9,7 @@ import {
 } from "@sports/database";
 import { eq, sql } from "drizzle-orm";
 import { hono, toId } from "../lib/api";
+import { chestNoIn } from "../lib/chest-numbers";
 import { getProgram } from "../lib/programs";
 
 export const publicItemsRouter = hono()
@@ -69,7 +70,7 @@ export const publicItemsRouter = hono()
         participants: {
           id: participants.id,
           fullName: participants.fullName,
-          chestNo: participants.chestNo,
+          chestNo: chestNoIn(items.eventId),
           batch: participants.batch,
           gender: participants.gender,
           avatar: participants.avatar,
@@ -77,6 +78,7 @@ export const publicItemsRouter = hono()
         }
       })
       .from(registrations)
+      .innerJoin(items, eq(items.id, registrations.itemId))
       .innerJoin(participants, eq(participants.id, registrations.participantId))
       .leftJoin(results, eq(results.registrationId, registrations.id))
       .where(eq(registrations.itemId, itemId));
