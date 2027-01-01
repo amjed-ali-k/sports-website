@@ -72,7 +72,7 @@ export function SingleGroupItemCertificatesPage() {
     setDownloading(true);
     try {
       const links = pCerts.map((e) => ({
-        link: `${import.meta.env.VITE_CERTIFICATE_URL}/cert/${e.key}/image.svg`,
+        link: `${import.meta.env.VITE_API_URL}/public/certificates/image/${e.key}`,
         ref: e.ref,
       }));
       // download all svgs in parallel and wait for them to finish

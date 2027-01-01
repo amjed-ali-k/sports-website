@@ -22,7 +22,6 @@ jobs:
         run: bun run build --filter @sports/web
         env:
           VITE_API_URL: ${{ secrets.API_URL }}
-          VITE_CERTIFICATE_URL: https://certificates.gptcperinthalmanna.in
         
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

@@ -122,7 +122,7 @@ export const jpegToPdf = (jpeg: Uint8Array, width: number, height: number) => {
  */
 export const certificatePdf = async (key: string) => {
   const source = await fetchOk(
-    `${import.meta.env.VITE_CERTIFICATE_URL}/cert/${key}/image.svg`
+    `${import.meta.env.VITE_API_URL}/public/certificates/image/${key}`
   ).then((r) => r.text());
   const { markup, width, height } = await inlineImages(source);
 

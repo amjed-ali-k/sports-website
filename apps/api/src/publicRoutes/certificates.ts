@@ -175,6 +175,29 @@ export const certificatePublicRouter = hono()
     });
     return c.json({ key });
   })
+  /** The drawn certificate. Its service doesn't let browsers on other sites read it. */
+  .get("/image/:key", async (c) => {
+    const key = c.req.param("key");
+    const isKnown = await c
+      .get("db")
+      .$count(certificates, eq(certificates.key, key));
+    if (!isKnown) return c.json({ error: "Certificate not found" }, 404);
+    const image = await fetch(
+      `${c.env.CERT_API}/cert/${encodeURIComponent(key)}/image.svg`
+    );
+    if (!image.ok) {
+      console.error(`Certificate service answered ${image.status}`);
+      return c.json({ error: "Certificate image is not available" }, 502);
+    }
+    return new Response(await image.text(), {
+      headers: {
+        "Content-Type": "image/svg+xml",
+        // Opened by itself, an SVG could run scripts on the API's domain.
+        "Content-Security-Policy":
+          "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+      },
+    });
+  })
   .get("/verify/:key", async (c) => {
     const certificate = await c
       .get("db")
