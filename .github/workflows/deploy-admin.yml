@@ -32,6 +32,7 @@ jobs:
         env:
           VITE_API_URL: ${{ matrix.vite_api_url }}
           VITE_CERTIFICATE_URL: https://cert-gen.pages.dev
+          VITE_CERT_IMAGE_URL: https://cert-image.amjedmgm.workers.dev
         
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

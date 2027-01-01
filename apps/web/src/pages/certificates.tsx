@@ -144,9 +144,11 @@ const CertificateRow = ({
         json: { eventId, chestNo, itemType, itemId, type },
       });
       const { key } = (await response.json()) as { key: string };
-      // Only needed here, and not small.
-      const { certificatePdf } = await import("@/lib/certificate-pdf");
-      save(await certificatePdf(key), `${fileName(name, itemName, type)}.pdf`);
+      const pdf = await fetch(
+        `${import.meta.env.VITE_CERT_IMAGE_URL}/cert/${key}/certificate.pdf`
+      );
+      if (!pdf.ok) throw new Error(`Status ${pdf.status}`);
+      save(await pdf.blob(), `${fileName(name, itemName, type)}.pdf`);
       setState("idle");
     } catch (error) {
       console.error(error);

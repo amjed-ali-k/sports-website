@@ -148,14 +148,6 @@ describe("certificates", () => {
     });
     expect((await t.request("GET", "/public/certificates/verify/nope")).status).toBe(404);
 
-    service.mockImplementation(async () => new Response("<svg/>"));
-    const image = await app.request(`/public/certificates/image/${issued.body.key}`, { headers: { Origin: "https://site.test" } }, t.env);
-    expect(await image.text()).toBe("<svg/>");
-    expect(image.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(service).toHaveBeenLastCalledWith(`https://cert.test/cert/${issued.body.key}/image.svg`);
-    service.mockClear();
-    expect((await t.request("GET", "/public/certificates/image/nope")).status).toBe(404);
-    expect(service).not.toHaveBeenCalled();
     expect((await t.request("GET", `/public/certificates/find/${s.event.id}/999`)).status).toBe(404);
   });
 

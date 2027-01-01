@@ -13,3 +13,7 @@ export function formatDate(input: string | number): string {
     year: "numeric",
   });
 }
+
+/** The certificate as a PDF. With `?bg=false` it is for prepared paper. */
+export const certificatePdf = (key: string) =>
+  `${import.meta.env.VITE_CERT_IMAGE_URL}/cert/${key}/certificate.pdf`;

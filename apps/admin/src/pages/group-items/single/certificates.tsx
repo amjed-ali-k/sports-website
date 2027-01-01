@@ -14,6 +14,7 @@ import { Award, Eye, EyeClosed } from "lucide-react";
 import { SectionName } from "@/components/section-name";
 import { apiClient, Certificate } from "@/lib/api";
 import { flat } from "radash";
+import { certificatePdf } from "@/lib/utils";
 import { useParams } from "react-router-dom";
 import { useState } from "react";
 import JSZip from "jszip";
@@ -72,10 +73,10 @@ export function SingleGroupItemCertificatesPage() {
     setDownloading(true);
     try {
       const links = pCerts.map((e) => ({
-        link: `${import.meta.env.VITE_API_URL}/public/certificates/image/${e.key}`,
+        link: certificatePdf(e.key),
         ref: e.ref,
       }));
-      // download all svgs in parallel and wait for them to finish
+      // download all PDFs in parallel and wait for them to finish
       const res = await Promise.all(
         links.map((link) => ({
           blob: fetch(link.link).then((res) => {
@@ -90,7 +91,7 @@ export function SingleGroupItemCertificatesPage() {
       res.forEach(({ blob, ref }) => {
         const reg = data?.find((e) => e.participant.id === ref);
         const participant = reg?.participant;
-        zip.file(`${participant?.chestNo}-${participant?.name}.svg`, blob);
+        zip.file(`${participant?.chestNo}-${participant?.name}.pdf`, blob);
       });
       await zip.generateAsync({ type: "blob" }).then(function (content) {
         saveAs(
@@ -316,7 +317,7 @@ const Row = ({
               <a
                 target="_blank"
                 rel="noreferrer"
-                href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg`}
+                href={certificatePdf(pCert.key)}
               >
                 <Eye className="size-4" />
               </a>
@@ -325,7 +326,7 @@ const Row = ({
               <a
                 target="_blank"
                 rel="noreferrer"
-                href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${pCert.key}/image.svg?bg=false`}
+                href={`${certificatePdf(pCert.key)}?bg=false`}
               >
                 <EyeClosed className="size-4" />
               </a>
@@ -350,7 +351,7 @@ const Row = ({
                 <a
                   target="_blank"
                 rel="noreferrer"
-                  href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg`}
+                  href={certificatePdf(rCert.key)}
                 >
                   <Eye className="size-4" />
                 </a>
@@ -359,7 +360,7 @@ const Row = ({
                 <a
                   target="_blank"
                 rel="noreferrer"
-                  href={`${import.meta.env.VITE_CERTIFICATE_URL}/cert/${rCert.key}/image.svg?bg=false`}
+                  href={`${certificatePdf(rCert.key)}?bg=false`}
                 >
                   <EyeClosed className="size-4" />
                 </a>

@@ -22,6 +22,7 @@ jobs:
         run: bun run build --filter @sports/web
         env:
           VITE_API_URL: ${{ secrets.API_URL }}
+          VITE_CERT_IMAGE_URL: https://cert-image.amjedmgm.workers.dev
         
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
